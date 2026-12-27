@@ -40,3 +40,11 @@ test('tom e capo mudam tablatura e outros formatos de acorde', () => {
   assert.ok(M.isChordLine('Intro - G, D, Em'));
   assert.strictEqual(M.transposeLine('C|G, Am', 2), 'D|A, Bm');
 });
+
+test('caracteres invisíveis não escondem os acordes', () => {
+  const body = '[Primeira Parte]\u200b\n\u2063A2\u00ad   E\u200b\nletra\u2028F#m7\u034f   D2\u0001';
+  assert.deepStrictEqual(M.chordsIn(body), ['A2', 'E', 'F#m7', 'D2']);
+  assert.strictEqual(M.clean(body).split('\n')[0], '[Primeira Parte]');
+  assert.strictEqual(M.clean('A\u00a0\u00a0E\tção'), 'A  E\tção');
+  assert.ok(M.intervals === undefined || M.intervals('2').includes(2));
+});

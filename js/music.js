@@ -32,7 +32,7 @@
       if (/7/.test(s) || /^m?(9|11|13)/.test(s)) set.add(10);
     }
     if (/6/.test(s)) set.add(9);
-    if (/b9|9-/.test(s)) set.add(1); else if (/#9|9\+/.test(s)) set.add(3); else if (/9|sus2/.test(s)) set.add(2);
+    if (/b9|9-/.test(s)) set.add(1); else if (/#9|9\+/.test(s)) set.add(3); else if (/9|sus2|add2|^m?2/.test(s)) set.add(2);
     if (/#11|11\+/.test(s)) set.add(6); else if (/11/.test(s)) set.add(5);
     if (/b13|13-/.test(s)) set.add(8); else if (/13/.test(s)) set.add(9);
     if (/^5$/.test(s)) { set.delete(third); }
@@ -142,6 +142,12 @@
     return best;
   }
 
+  // Caracteres que não aparecem na tela mas impedem o app de reconhecer os acordes.
+  const clean = text => String(text)
+    .replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, '\n')
+    .replace(/(?![\n\t])[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Co}]/gu, '')
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u2800\u3000]/g, ' ');
+
   // Separa uma cifra em texto puro em linhas de acordes, letra e seções.
   function isChordLine(line) {
     // ignora rótulos ("Intro:", "Refrão:") e observações entre parênteses ("(riff)")
@@ -153,7 +159,7 @@
   }
   const chordsIn = text => {
     const out = [];
-    for (const line of text.split('\n')) {
+    for (const line of clean(text).split('\n')) {
       if (!isChordLine(line)) continue;
       for (let t of line.replace(/\[[^\]]*\]/g, ' ').split(/[\s|,]+/)) {
         if (!parseChord(t)) t = t.replace(/^\(|\)$/g, '');
@@ -225,6 +231,6 @@
     return out;
   }
 
-  const api = { SHARP, TUNING, mod, noteName, parseChord, intervals, transpose, transposeLine, flatKey, keyName, shape, midiOf, suggestCapo, isChordLine, chordsIn, isTabLine, transposeTabs, SPLIT };
+  const api = { SHARP, TUNING, mod, noteName, parseChord, intervals, transpose, transposeLine, flatKey, keyName, shape, midiOf, suggestCapo, isChordLine, chordsIn, isTabLine, transposeTabs, SPLIT, clean };
   if (typeof module !== 'undefined') module.exports = api; else root.Music = api;
 })(this);

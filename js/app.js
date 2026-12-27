@@ -285,7 +285,7 @@ function open(song) {
   $('s-capo').textContent = song.capo || '0';
   const map = simple ? Extras.simplify : null;
   const chordSpan = (name, text) => `<span data-chord="${esc(name)}">${esc(text)}</span>`;
-  $('sheet').innerHTML = M.transposeTabs(song.body.split('\n'), steps).map(line => {
+  $('sheet').innerHTML = M.transposeTabs(M.clean(song.body).split('\n'), steps).map(line => {
     if (M.isTabLine(line)) return esc(line);
     if (M.isChordLine(line)) {
       const moved = steps || simple ? M.transposeLine(line, steps, flat, map) : line;
