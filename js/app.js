@@ -283,15 +283,25 @@ function open(song) {
   $('s-title').textContent = song.title; $('s-artist').textContent = song.artist;
   $('s-key').textContent = key ? M.keyName(key.k + song.shift, key.minor) : '—';
   $('s-capo').textContent = song.capo || '0';
-  $('sheet').innerHTML = song.body.split('\n').map(line => {
+  const map = simple ? Extras.simplify : null;
+  const chordSpan = (name, text) => `<span data-chord="${esc(name)}">${esc(text)}</span>`;
+  $('sheet').innerHTML = M.transposeTabs(song.body.split('\n'), steps).map(line => {
+    if (M.isTabLine(line)) return esc(line);
     if (M.isChordLine(line)) {
-      const moved = steps || simple ? M.transposeLine(line, steps, flat, simple ? Extras.simplify : null) : line;
-      return '<span class="c">' + moved.split(/(\[[^\]]*\]|\s+)/).map(t => {
+      const moved = steps || simple ? M.transposeLine(line, steps, flat, map) : line;
+      return '<span class="c">' + moved.split(M.SPLIT).map(t => {
         const name = M.parseChord(t) ? t : t.replace(/^\(|\)$/g, '');
-        return M.parseChord(name) ? `<span data-chord="${esc(name)}">${esc(t)}</span>` : esc(t);
+        return M.parseChord(name) ? chordSpan(name, t) : esc(t);
       }).join('') + '</span>';
     }
-    return /^\s*\[.*\]\s*$/.test(line) ? `<span class="h">${esc(line)}</span>` : esc(line);
+    if (/^\s*\[.*\]\s*$/.test(line) && !M.parseChord(line.trim().slice(1, -1))) return `<span class="h">${esc(line)}</span>`;
+    // acordes no meio da letra: "[C]Meu [G]amor"
+    return line.split(/(\[[^\]]*\])/).map(part => {
+      const inner = /^\[(.*)\]$/.exec(part);
+      if (!inner || !M.parseChord(inner[1])) return esc(part);
+      const name = steps || simple ? M.transposeLine(inner[1], steps, flat, map) : inner[1];
+      return `<span class="c">[${chordSpan(name, name)}]</span>`;
+    }).join('');
   }).join('\n');
   const unique = [...new Set([...$('sheet').querySelectorAll('[data-chord]')].map(e => e.dataset.chord))];
   if (simple) {

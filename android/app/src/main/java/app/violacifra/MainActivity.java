@@ -1,5 +1,8 @@
 package app.violacifra;
 
+import android.view.Window;
+import android.view.View;
+import android.graphics.Color;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
@@ -254,6 +257,20 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
                 startActivityForResult(i, 3);
+            });
+        }
+
+        // barras do sistema na mesma cor do tema escolhido
+        @JavascriptInterface
+        public void setTheme(boolean light) {
+            runOnUiThread(() -> {
+                int color = Color.parseColor(light ? "#F6F4F0" : "#17181B");
+                Window w = getWindow();
+                w.setStatusBarColor(color);
+                w.setNavigationBarColor(color);
+                w.getDecorView().setBackgroundColor(color);
+                w.getDecorView().setSystemUiVisibility(light
+                        ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
             });
         }
 

@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14100d">
+<meta name="theme-color" content="#17181b">
 <title>Viola Cifra</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<script src="js/tema.js"></script>
 </head>
 <body>
-<header class="top"><img src="icon.svg" alt="" width="36" height="36"><h1>Viola Cifra</h1></header>
+<header class="top"><img src="icon.svg" alt="" width="36" height="36"><h1>Viola Cifra</h1><button id="look-open" aria-label="Aparência: tema e tamanho da letra">Aa</button></header>
 <main>
   <section id="v-tom" hidden>
     <div class="card now">
@@ -116,14 +117,14 @@
         <span class="stepper">Capo <button id="c-down">−</button><b id="s-capo"></b><button id="c-up">+</button></span>
         <button id="auto-capo">Capo fácil</button>
       </div>
-      <div class="row tools">
+      <details class="tools"><summary>Mais opções</summary><div class="row">
         <button id="simple" aria-pressed="false">Simplificar</button>
         <button id="follow" aria-pressed="false">Acompanhar pelo mic</button>
         <button id="metro" aria-pressed="false">Metrônomo</button>
         <input id="metro-bpm" type="number" min="40" max="220" value="80" aria-label="BPM">
         <button id="stage">Modo palco</button>
         <a id="youtube" class="btn" target="_blank" rel="noopener">YouTube</a>
-      </div>
+      </div></details>
       <p class="note" id="s-status" role="status"></p>
       <div class="row between" id="set-nav" hidden><button id="prev-song">‹ Anterior</button><span id="set-pos" class="note"></span><button id="next-song">Próxima ›</button></div>
       <div id="s-chords" class="diagrams strip"></div>
@@ -171,6 +172,15 @@
     <div id="d-sets"></div>
     <label>Novo repertório <input id="d-new" placeholder="Nome (opcional)"></label>
     <div class="row"><button class="main" value="ok">Salvar</button><button value="cancel" formnovalidate>Cancelar</button></div>
+  </form>
+</dialog>
+<dialog id="look">
+  <form method="dialog">
+    <h3>Tema</h3>
+    <div class="row"><button type="button" id="t-claro">Claro</button><button type="button" id="t-escuro">Escuro</button></div>
+    <h3>Tamanho da letra</h3>
+    <div class="row"><button type="button" id="f-less" aria-label="Diminuir a letra">A−</button><b id="f-size"></b><button type="button" id="f-more" aria-label="Aumentar a letra">A+</button></div>
+    <div class="row"><button class="main">Pronto</button></div>
   </form>
 </dialog>
 <dialog id="ask">

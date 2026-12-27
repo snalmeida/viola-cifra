@@ -31,3 +31,12 @@ test('linhas com rótulo ou observação também simplificam, sem trocar bemol p
   assert.ok(!M.isChordLine('Ela disse: a vida é bela'));
   assert.strictEqual(M.transposeLine('Intro: Bb7M  F/A', 0, false, E.simplify), 'Intro: Bb    F');
 });
+
+test('tom e capo mudam tablatura e outros formatos de acorde', () => {
+  assert.deepStrictEqual(M.transposeTabs(['E|--0--2--9--|', 'B|--1--3--8--|'], 2), ['E|--2--4--11-|', 'B|--3--5--10-|']);
+  assert.deepStrictEqual(M.transposeTabs(['E|--0--3--|'], -2), ['E|--10-13-|']); // corda solta sobe uma oitava
+  assert.ok(!M.isTabLine('E - D - C'));
+  assert.ok(M.isChordLine('C|G|Am'));
+  assert.ok(M.isChordLine('Intro - G, D, Em'));
+  assert.strictEqual(M.transposeLine('C|G, Am', 2), 'D|A, Bm');
+});

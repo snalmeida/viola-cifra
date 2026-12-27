@@ -145,9 +145,9 @@
   // Separa uma cifra em texto puro em linhas de acordes, letra e seções.
   function isChordLine(line) {
     // ignora rótulos ("Intro:", "Refrão:") e observações entre parênteses ("(riff)")
-    const tokens = line.replace(/^\s*[A-Za-zÀ-ú][A-Za-zÀ-ú0-9 ]{2,20}:/, ' ')
+    const tokens = line.replace(/^\s*[A-Za-zÀ-ú][A-Za-zÀ-ú0-9 ]{2,20}(:|\s-\s)/, ' ')
       .replace(/(^|\s)\([^)]*[a-zà-ú]{3,}[^)]*\)/gi, ' ')
-      .replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/)
+      .replace(/\[[^\]]*\]/g, ' ').trim().split(/[\s|,]+/)
       .filter(t => t && !/^([|:\-–%.]+|\(?\d+x\)?|x\d+|\(|\))$/i.test(t));
     return tokens.length > 0 && tokens.every(t => parseChord(t.replace(/^\(|\)$/g, '')) || parseChord(t));
   }
@@ -155,7 +155,7 @@
     const out = [];
     for (const line of text.split('\n')) {
       if (!isChordLine(line)) continue;
-      for (let t of line.replace(/\[[^\]]*\]/g, ' ').split(/\s+/)) {
+      for (let t of line.replace(/\[[^\]]*\]/g, ' ').split(/[\s|,]+/)) {
         if (!parseChord(t)) t = t.replace(/^\(|\)$/g, '');
         if (parseChord(t)) out.push(t);
       }
@@ -163,10 +163,52 @@
     return out;
   };
 
+  const SPLIT = /(\[[^\]]*\]|\s+|[|,]+)/;
+
+  // Tablatura: linhas como "E|--0--2--|". Os números são casas do braço.
+  const isTabLine = line => /^\s*[A-Ga-g][#b]?\s*[|:]?[-|]/.test(line) && /-{2}|\|.*-.*\|/.test(line) && /^[^|:-]{0,4}[|:-]/.test(line);
+  const FRET = /\d+(?![\dxX])/g;
+  const tabStart = line => line.search(/[|:-]/);
+  // Soma "steps" casas a um bloco de tablatura; se alguma casa ficar negativa, o bloco sobe uma oitava.
+  function transposeTab(lines, steps) {
+    const frets = lines.flatMap(l => (l.slice(tabStart(l)).match(FRET) || []).map(Number));
+    if (!steps || !frets.length) return lines;
+    let s = steps;
+    while (Math.min(...frets) + s < 0) s += 12;
+    while (Math.max(...frets) + s > 19 && Math.min(...frets) + s - 12 >= 0) s -= 12;
+    return lines.map(line => {
+      let out = line.slice(0, tabStart(line)), owe = 0;
+      for (const part of line.slice(tabStart(line)).split(/(\d+(?![\dxX])|-+)/)) {
+        if (/^\d+$/.test(part) && !/^[xX]/.test(line.slice(out.length + part.length))) {
+          const next = String(Number(part) + s);
+          owe += next.length - part.length;
+          out += next;
+        } else if (/^-+$/.test(part) && owe) { // compensa nos traços para manter as colunas
+          const len = Math.max(1, part.length - owe);
+          owe -= part.length - len;
+          out += '-'.repeat(len);
+        } else out += part;
+      }
+      return out;
+    });
+  }
+  // Aplica a transposição em todas as tablaturas do texto.
+  function transposeTabs(lines, steps) {
+    const out = lines.slice();
+    for (let i = 0; i < out.length; i++) {
+      if (!isTabLine(out[i])) continue;
+      let j = i;
+      while (j < out.length && isTabLine(out[j])) j++;
+      out.splice(i, j - i, ...transposeTab(out.slice(i, j), steps));
+      i = j - 1;
+    }
+    return out;
+  }
+
   // Transpõe uma linha de acordes mantendo cada um na sua coluna.
   function transposeLine(line, steps, flat, map) {
     let out = '', debt = 0;
-    for (const part of line.split(/(\[[^\]]*\]|\s+)/)) {
+    for (const part of line.split(SPLIT)) {
       if (!part) continue;
       if (/^\s+$/.test(part)) {
         const len = Math.max(1, part.length - debt);
@@ -183,6 +225,6 @@
     return out;
   }
 
-  const api = { SHARP, TUNING, mod, noteName, parseChord, intervals, transpose, transposeLine, flatKey, keyName, shape, midiOf, suggestCapo, isChordLine, chordsIn };
+  const api = { SHARP, TUNING, mod, noteName, parseChord, intervals, transpose, transposeLine, flatKey, keyName, shape, midiOf, suggestCapo, isChordLine, chordsIn, isTabLine, transposeTabs, SPLIT };
   if (typeof module !== 'undefined') module.exports = api; else root.Music = api;
 })(this);
