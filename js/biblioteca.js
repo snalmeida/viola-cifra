@@ -49,7 +49,10 @@
       .map(x => x.s);
   }
 
-  /* ---------- IA (Claude), com a chave da própria pessoa ---------- */
+  /* ---------- IA com a chave da própria pessoa: Gemini (plano gratuito) ou Claude (pago) ---------- */
+  const GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']; // o segundo entra se o primeiro falhar
+  const isClaude = key => key.startsWith('sk-ant-');
+  const INSTRUCTIONS = 'Você monta repertórios de violão para um app brasileiro. Sugira apenas músicas que existem, com título e artista como são conhecidos no Cifra Club. Não escreva letras nem cifras. O nível é a sua estimativa pela quantidade de acordes. O motivo tem no máximo uma frase curta, em português.';
   const SCHEMA = {
     type: 'object', additionalProperties: false, required: ['nome', 'musicas'],
     properties: {
@@ -60,7 +63,7 @@
       } }
     }
   };
-  function aiRequest(key, filters, songs) {
+  function aiRequest(key, filters, songs, model = GEMINI_MODELS[0]) {
     const lines = [
       filters.genre && `Ritmo: ${filters.genre}`,
       filters.artist && `Artista ou referência de gosto: ${filters.artist}`,
@@ -70,6 +73,22 @@
       filters.wish && `Pedido: ${filters.wish}`,
       songs.length && `Músicas que já tenho salvas, para entender meu gosto: ${songs.slice(0, 40).map(s => `${s.title} (${s.artist})`).join('; ')}`
     ].filter(Boolean);
+    if (!isClaude(key)) {
+      return {
+        url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+        options: {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            model,
+            store: false,
+            system_instruction: INSTRUCTIONS,
+            input: lines.join('\n'),
+            response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA }
+          })
+        }
+      };
+    }
     return {
       url: 'https://api.anthropic.com/v1/messages',
       options: {
@@ -86,19 +105,31 @@
           max_tokens: 16000,
           fallbacks: 'default',
           output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-          system: 'Você monta repertórios de violão para um app brasileiro. Sugira apenas músicas que existem, com título e artista como são conhecidos no Cifra Club. Não escreva letras nem cifras. O nível é a sua estimativa pela quantidade de acordes. O motivo tem no máximo uma frase curta, em português.',
+          system: INSTRUCTIONS,
           messages: [{ role: 'user', content: lines.join('\n') }]
         })
       }
     };
   }
+  // texto da resposta em cada serviço
+  function answer(data) {
+    if (data.steps) { // Gemini
+      if (data.status && data.status !== 'completed') return null;
+      return data.steps.filter(s => s.type === 'model_output').flatMap(s => s.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+    }
+    if (data.stop_reason !== 'end_turn') return null; // Claude
+    return data.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  }
   function aiParse(status, data) {
-    if (status === 401) throw new Error('A chave foi recusada. Confira e cole de novo.');
-    if (status === 429) throw new Error('Muitos pedidos ou sem crédito. Tente daqui a pouco.');
-    if (status !== 200) throw new Error((data && data.error && data.error.message) || `A IA respondeu com erro ${status}.`);
-    if (data.stop_reason !== 'end_turn') throw new Error('A IA não concluiu a resposta. Tente de novo.');
+    const error = data && (Array.isArray(data) ? data[0] : data).error;
+    const message = (error && error.message) || '';
+    if (status === 401 || status === 403 || /api key/i.test(message)) throw new Error('A chave foi recusada. Confira e cole de novo.');
+    if (status === 429) throw new Error('Limite de pedidos atingido. Tente de novo mais tarde.');
+    if (status !== 200 || !data) throw new Error(message || `A IA respondeu com erro ${status}.`);
+    const text = answer(data);
+    if (text == null) throw new Error('A IA não concluiu a resposta. Tente de novo.');
     let out;
-    try { out = JSON.parse(data.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch (e) { out = null; }
+    try { out = JSON.parse(text); } catch (e) { out = null; }
     if (!out || !Array.isArray(out.musicas)) throw new Error('Resposta da IA em formato inesperado. Tente de novo.');
     return {
       name: String(out.nome || 'Sugestão da IA'),
@@ -106,6 +137,6 @@
     };
   }
 
-  const api = { LEVELS, GENRES, CATALOG, countChords, level, suggest, same, plain, aiRequest, aiParse };
+  const api = { LEVELS, GENRES, CATALOG, countChords, level, suggest, same, plain, isClaude, GEMINI_MODELS, aiRequest, aiParse };
   if (typeof module !== 'undefined') module.exports = api; else root.Biblioteca = api;
 })(this);

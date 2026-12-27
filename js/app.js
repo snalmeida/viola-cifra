@@ -606,8 +606,11 @@ $('suggest').onsubmit = async e => {
   $('g-ai').disabled = true;
   $('g-status').textContent = 'A IA está montando o repertório…';
   try {
-    const req = B.aiRequest(key, filters(), songs.filter(s => s.body && s.id !== 'demo'));
-    const r = await fetch(req.url, req.options);
+    const mine = songs.filter(s => s.body && s.id !== 'demo'), wanted = filters();
+    const send = model => { const req = B.aiRequest(key, wanted, mine, model); return fetch(req.url, req.options); };
+    let r = await send();
+    // modelo indisponível ou sem cota: tenta o menor
+    if (!B.isClaude(key) && [404, 429, 503].includes(r.status)) r = await send(B.GEMINI_MODELS[1]);
     const out = B.aiParse(r.status, await r.json().catch(() => null));
     showSuggestion(out.songs, out.name);
     $('g-status').textContent = '';

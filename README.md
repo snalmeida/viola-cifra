@@ -7,7 +7,7 @@ App para violonistas, em português. Funciona no navegador do celular e sem inte
 - **Na cifra:** repertórios, modo palco, simplificar acordes, metrônomo, link do YouTube e acompanhamento pelo microfone.
 - **Busca:** por nome da música ou do cantor; a música abre para ver e só é guardada em "Salvar".
 - **Níveis:** iniciante (até 4 acordes), básico (até 8) e profissional.
-- **Sugestão de repertório:** por ritmo, cantor, época e nível. Grátis, a partir de um catálogo de títulos, ou com IA (Claude) usando a sua própria chave da API.
+- **Sugestão de repertório:** por ritmo, cantor, época e nível. Grátis, a partir de um catálogo de títulos, ou com IA usando a sua própria chave: Google Gemini (tem plano gratuito) ou Claude (pago).
 - **Treino:** troca de acordes com batida e andamento.
 - **Afinador:** pelo microfone, com som de referência para cada corda.
 

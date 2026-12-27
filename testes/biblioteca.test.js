@@ -18,11 +18,21 @@ test('sugestão respeita ritmo, época, artista e nível conhecido', () => {
   assert.ok(B.suggest({ artist: 'cartola', count: 50 }, []).every(s => s.artist === 'Cartola'));
 });
 
-test('pedido à IA e leitura da resposta', () => {
-  const body = JSON.parse(B.aiRequest('k', { genre: 'Rock', count: 5 }, []).options.body);
-  assert.strictEqual(body.output_config.format.type, 'json_schema');
-  const ok = { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"nome":"R","musicas":[{"titulo":"T","artista":"A","nivel":"Básico","motivo":"m"}]}' }] };
+const reply = JSON.stringify({ nome: 'R', musicas: [{ titulo: 'T', artista: 'A', nivel: 'Básico', motivo: 'm' }] });
+
+test('pedido e resposta do Gemini', () => {
+  const req = B.aiRequest('chave', { genre: 'Rock', count: 5 }, []);
+  assert.match(req.url, /generativelanguage/);
+  assert.strictEqual(JSON.parse(req.options.body).store, false);
+  const ok = { status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: reply }] }] };
   assert.strictEqual(B.aiParse(200, ok).songs[0].title, 'T');
-  assert.throws(() => B.aiParse(401, {}), /recusada/);
+  assert.throws(() => B.aiParse(400, [{ error: { message: 'API key not valid.' } }]), /recusada/);
+  assert.throws(() => B.aiParse(429, null), /Limite/);
+});
+
+test('chave do Claude continua funcionando', () => {
+  const req = B.aiRequest('sk-ant-x', { count: 5 }, []);
+  assert.match(req.url, /anthropic/);
+  assert.strictEqual(B.aiParse(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: reply }] }).songs.length, 1);
   assert.throws(() => B.aiParse(200, { stop_reason: 'refusal', content: [] }), /concluiu/);
 });
