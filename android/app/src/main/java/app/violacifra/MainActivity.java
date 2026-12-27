@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private PermissionRequest pendingMic;
     private ValueCallback<Uri[]> pendingFile;
+    private String pendingBackup;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -99,6 +100,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
+        if (code == 3) {
+            writeBackup(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (code != 2 || pendingFile == null) return;
         Uri[] uris = null;
         if (result == RESULT_OK && data != null) {
@@ -111,6 +116,20 @@ public class MainActivity extends Activity {
         }
         pendingFile.onReceiveValue(uris);
         pendingFile = null;
+    }
+
+    private void writeBackup(Uri uri) {
+        boolean ok = false;
+        if (uri != null && pendingBackup != null) {
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                out.write(pendingBackup.getBytes("UTF-8"));
+                ok = true;
+            } catch (Exception e) {
+                ok = false;
+            }
+        }
+        pendingBackup = null;
+        web.evaluateJavascript("window.onSaved(" + ok + ")", null);
     }
 
     private static boolean allowed(URL url) {
@@ -225,6 +244,17 @@ public class MainActivity extends Activity {
                 String js = "window.onCifra(" + ok + "," + JSONObject.quote(data) + ")";
                 runOnUiThread(() -> web.evaluateJavascript(js, null));
             }).start();
+        }
+
+        // abre a tela do Android para escolher onde guardar o arquivo (Downloads, Drive...)
+        @JavascriptInterface
+        public void saveFile(String name, String text) {
+            runOnUiThread(() -> {
+                pendingBackup = text;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
+                startActivityForResult(i, 3);
+            });
         }
 
         @JavascriptInterface

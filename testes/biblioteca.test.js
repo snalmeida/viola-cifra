@@ -42,3 +42,13 @@ test('limpa a chave colada e recusa chave escondida', () => {
   assert.throws(() => B.cleanKey('AIza••••••1234'), /copiar/);
   assert.throws(() => B.cleanKey('AIza...1234'), /copiar/);
 });
+
+test('não repete músicas de repertórios do mesmo ritmo', () => {
+  const songs = [{ id: '1', title: 'Evidências', artist: 'Chitãozinho & Xororó', genre: 'Sertanejo', body: '' }, { id: '2', title: 'Exagerado', artist: 'Cazuza', genre: 'Rock', body: '' }];
+  const sets = [{ name: 'a', ids: ['1'] }, { name: 'b', ids: ['2'] }];
+  const used = B.inSets('Sertanejo', sets, songs);
+  assert.deepStrictEqual(used.map(s => s.id), ['1']);
+  assert.ok(!B.suggest({ genre: 'Sertanejo', count: 50 }, songs, Math.random, used).some(s => s.title === 'Evidências'));
+  assert.strictEqual(B.without([{ title: 'Evidencias', artist: 'Chitãozinho e Xororó' }], used).length, 0);
+  assert.match(JSON.parse(B.aiRequest('k', { count: 5, avoid: used }, []).options.body).input, /não sugira: Evidências/);
+});

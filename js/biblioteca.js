@@ -29,18 +29,37 @@
   }));
   const ERAS = { 'ate1989': [0, 1989], '1990': [1990, 1999], '2000': [2000, 2009], '2010': [2010, 9999] };
 
+  // compara títulos sem acento, pontuação, "&"/"e" e artigo inicial
+  const loose = s => plain(s).replace(/&/g, ' e ').replace(/^(o|a|os|as) /, '').replace(/[^a-z0-9]/g, '');
+  const songKey = s => loose(s.title) + '|' + loose(s.artist);
+  const without = (items, used) => {
+    const keys = new Set(used.map(songKey));
+    return items.filter(s => !keys.has(songKey(s)));
+  };
+  // músicas que já estão em repertórios daquele ritmo (sem ritmo escolhido: em qualquer um)
+  function inSets(genre, sets, songs) {
+    const byId = new Map(songs.map(s => [s.id, s]));
+    const ids = new Set();
+    for (const set of sets) {
+      const list = set.ids.map(id => byId.get(id)).filter(Boolean);
+      const sameStyle = !genre || set.genre === genre || list.some(s => s.genre === genre);
+      if (sameStyle) list.forEach(s => ids.add(s.id));
+    }
+    return [...ids].map(id => byId.get(id));
+  }
+
   const same = (a, b) => plain(a.title) === plain(b.title) && plain(a.artist) === plain(b.artist);
 
   // Sugestão sem IA: junta músicas salvas e catálogo que atendam aos filtros.
   // O nível só é conhecido de quem já tem a cifra; as outras ficam "a confirmar".
-  function suggest(filters, songs, random = Math.random) {
+  function suggest(filters, songs, random = Math.random, used = []) {
     const { genre = '', artist = '', era = '', level: wanted = '', count = 10 } = filters;
     const who = plain(artist), range = ERAS[era];
     const pool = songs.map(s => {
       const known = CATALOG.find(c => same(c, s));
       return { id: s.id, title: s.title, artist: s.artist, genre: s.genre || (known && known.genre) || '', year: known && known.year, level: level(s.body) };
     }).concat(CATALOG.filter(c => !songs.some(s => same(c, s))).map(c => ({ ...c, level: null })));
-    return pool
+    return without(pool, used)
       .filter(s => (!genre || s.genre === genre) && (!who || plain(s.artist).includes(who)) &&
         (!range || (s.year >= range[0] && s.year <= range[1])) && (!wanted || !s.level || s.level === wanted))
       .map(s => ({ s, rank: (wanted && s.level === wanted ? -2 : 0) + (s.id ? -1 : 0) + random() }))
@@ -77,6 +96,7 @@
       filters.level && `Nível no violão: ${filters.level} (Iniciante: até 4 acordes; Básico: até 8; Profissional: cifra completa)`,
       `Quantidade: ${filters.count} músicas`,
       filters.wish && `Pedido: ${filters.wish}`,
+      filters.avoid && filters.avoid.length && `Já estão nos meus repertórios, não sugira: ${filters.avoid.slice(0, 150).map(s => `${s.title} (${s.artist})`).join('; ')}`,
       songs.length && `Músicas que já tenho salvas, para entender meu gosto: ${songs.slice(0, 40).map(s => `${s.title} (${s.artist})`).join('; ')}`
     ].filter(Boolean);
     if (!isClaude(key)) {
@@ -143,6 +163,6 @@
     };
   }
 
-  const api = { LEVELS, GENRES, CATALOG, countChords, level, suggest, same, plain, isClaude, cleanKey, GEMINI_MODELS, aiRequest, aiParse };
+  const api = { LEVELS, GENRES, CATALOG, countChords, level, suggest, without, inSets, same, plain, isClaude, cleanKey, GEMINI_MODELS, aiRequest, aiParse };
   if (typeof module !== 'undefined') module.exports = api; else root.Biblioteca = api;
 })(this);

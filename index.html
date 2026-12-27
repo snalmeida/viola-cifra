@@ -61,7 +61,14 @@
         <div class="row" id="levels"><button data-level="">Todas</button><button data-level="Iniciante">Iniciante</button><button data-level="Básico">Básico</button><button data-level="Profissional">Profissional</button></div>
         <p class="note">Iniciante: até 4 acordes. Básico: até 8. Profissional: mais de 8.</p>
         <div id="songs" class="list"></div>
-        <div class="row"><button id="export">Fazer backup</button></div>
+        <div class="row"><button id="export">Fazer backup</button><button id="restore">Restaurar backup</button></div>
+        <div id="restore-box" class="card" hidden>
+          <label class="btn">Escolher o arquivo de backup<input id="restore-file" type="file" accept=".json,.txt,application/json,text/plain"></label>
+          <p class="note">Se você guardou o backup como texto (mensagem, e-mail ou nota), cole abaixo.</p>
+          <textarea id="restore-text" aria-label="Texto do backup"></textarea>
+          <button id="restore-go" class="main">Restaurar o texto colado</button>
+          <p class="note" id="restore-status" role="status"></p>
+        </div>
       </div>
 
       <div id="p-reps" hidden>

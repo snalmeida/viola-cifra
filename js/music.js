@@ -144,7 +144,10 @@
 
   // Separa uma cifra em texto puro em linhas de acordes, letra e seções.
   function isChordLine(line) {
-    const tokens = line.replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/)
+    // ignora rótulos ("Intro:", "Refrão:") e observações entre parênteses ("(riff)")
+    const tokens = line.replace(/^\s*[A-Za-zÀ-ú][A-Za-zÀ-ú0-9 ]{2,20}:/, ' ')
+      .replace(/(^|\s)\([^)]*[a-zà-ú]{3,}[^)]*\)/gi, ' ')
+      .replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/)
       .filter(t => t && !/^([|:\-–%.]+|\(?\d+x\)?|x\d+|\(|\))$/i.test(t));
     return tokens.length > 0 && tokens.every(t => parseChord(t.replace(/^\(|\)$/g, '')) || parseChord(t));
   }
@@ -173,7 +176,7 @@
       }
       let t = part, pre = '', post = '';
       if (!parseChord(t)) { pre = /^\(/.test(t) ? '(' : ''; post = /\)$/.test(t) ? ')' : ''; t = t.slice(pre.length, t.length - post.length); }
-      const next = parseChord(t) ? pre + (map || String)(transpose(t, steps, flat)) + post : part;
+      const next = parseChord(t) ? pre + (map || String)(steps ? transpose(t, steps, flat) : t) + post : part;
       debt += next.length - part.length;
       out += next;
     }

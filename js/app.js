@@ -294,6 +294,13 @@ function open(song) {
     return /^\s*\[.*\]\s*$/.test(line) ? `<span class="h">${esc(line)}</span>` : esc(line);
   }).join('\n');
   const unique = [...new Set([...$('sheet').querySelectorAll('[data-chord]')].map(e => e.dataset.chord))];
+  if (simple) {
+    const before = [...new Set(M.chordsIn(song.body).map(n => steps ? M.transpose(n, steps, flat) : n))];
+    const changed = before.filter(n => Extras.simplify(n) !== n).length;
+    const capo = M.suggestCapo([...new Set(before.map(n => M.transpose(Extras.simplify(n), song.capo)))]);
+    $('s-status').textContent = (changed ? `Simplificado: ${changed} acorde(s) trocado(s).` : 'Esta cifra já usa só acordes básicos.')
+      + (capo !== song.capo ? ` Toque em "Capo fácil" para evitar pestanas.` : '');
+  }
   $('s-chords').innerHTML = unique.map(n => `<button data-chord="${esc(n)}">${diagram(n)}</button>`).join('');
 }
 function change(field, delta) {
@@ -308,7 +315,7 @@ $('s-up').onclick = () => change('shift', 1);
 $('c-down').onclick = () => change('capo', -1);
 $('c-up').onclick = () => change('capo', 1);
 $('auto-capo').onclick = () => {
-  current.capo = M.suggestCapo([...new Set(M.chordsIn(current.body).map(n => M.transpose(n, current.shift)))]);
+  current.capo = M.suggestCapo([...new Set(M.chordsIn(current.body).map(n => M.transpose(simple ? Extras.simplify(n) : n, current.shift)))]);
   persist(); open(current);
 };
 $('back').onclick = list;
@@ -320,46 +327,65 @@ $('del').onclick = async () => {
   save(); saveSets(); list();
 };
 
+// Junta o backup com o que já existe: nada é apagado.
+function restore(data) {
+  const items = Array.isArray(data) ? data : data.songs;
+  if (!Array.isArray(items) || !items.every(s => s && typeof s.body === 'string')) throw new Error('não é um backup do Viola Cifra');
+  for (const s of items) {
+    const id = typeof s.id === 'string' ? s.id : newId();
+    const song = { id, title: String(s.title || 'Sem nome'), artist: String(s.artist || ''), genre: String(s.genre || ''), body: s.body, shift: Number(s.shift) || 0, capo: Number(s.capo) || 0 };
+    const at = songs.findIndex(x => x.id === id);
+    if (at < 0) songs.push(song); else if (song.body || !songs[at].body) songs[at] = song;
+  }
+  for (const x of (!Array.isArray(data) && data.sets) || []) {
+    if (typeof x.name !== 'string' || !Array.isArray(x.ids)) continue;
+    const set = createSet(x.name);
+    set.ids = [...new Set([...set.ids, ...x.ids.map(String)])];
+    set.genre = set.genre || String(x.genre || '');
+  }
+  save(); saveSets();
+  return items.length;
+}
+const clean = text => text.replace(/^\uFEFF/, '').replace(/\r/g, '').trim();
 $('import').onchange = async e => {
   let count = 0, bad = 0;
   for (const file of e.target.files) {
     try {
-      const text = (await file.text()).replace(/\r/g, '').replace(/\t/g, '    ');
-      let items;
-      if (/\.json$/i.test(file.name)) items = JSON.parse(text);
-      else if (/\.html?$/i.test(file.name)) items = [Importar.parsePage(text) || {}];
-      else items = [{ title: file.name.replace(/\.[^.]+$/, ''), body: text }];
-      if (!Array.isArray(items)) { // backup com repertórios
-        for (const x of items.sets || []) {
-          if (typeof x.name !== 'string' || !Array.isArray(x.ids)) continue;
-          sets = sets.filter(y => y.name !== x.name).concat({ name: x.name, ids: x.ids.map(String) });
-        }
-        saveSets();
-        items = items.songs;
-      }
-      for (const s of items) {
-        if (typeof s.body !== 'string') throw new Error();
-        const id = typeof s.id === 'string' ? s.id : newId();
-        const song = { id, title: String(s.title || 'Sem nome'), artist: String(s.artist || ''), genre: String(s.genre || ''), body: s.body, shift: Number(s.shift) || 0, capo: Number(s.capo) || 0 };
-        const at = songs.findIndex(x => x.id === id);
-        if (at >= 0) songs[at] = song; else songs.push(song);
-        count++;
-      }
+      const text = clean(await file.text()).replace(/\t/g, '    ');
+      // reconhece o backup pelo conteúdo: no celular o nome do arquivo pode mudar
+      if (/\.json$/i.test(file.name) || /^(\{\s*"songs"|\[\s*\{)/.test(text)) count += restore(JSON.parse(text));
+      else if (/\.html?$/i.test(file.name)) count += restore([Importar.parsePage(text) || {}]);
+      else count += restore([{ title: file.name.replace(/\.[^.]+$/, ''), body: text }]);
     } catch (err) { bad++; }
   }
   e.target.value = '';
-  save(); list();
+  list();
   alert(`${count} cifra(s) importada(s)` + (bad ? `, ${bad} arquivo(s) com erro` : ''));
 };
+function restoreText(text) {
+  try {
+    const n = restore(JSON.parse(clean(text)));
+    list();
+    $('restore-text').value = '';
+    $('restore-status').textContent = `Backup restaurado: ${n} música(s) e os repertórios.`;
+  } catch (e) {
+    $('restore-status').textContent = 'Não consegui ler esse backup. Confira se o texto ou o arquivo está completo.';
+  }
+}
+$('restore').onclick = () => { $('restore-box').hidden = !$('restore-box').hidden; $('restore-status').textContent = ''; };
+$('restore-file').onchange = async e => { const f = e.target.files[0]; if (f) restoreText(await f.text()); e.target.value = ''; };
+$('restore-go').onclick = () => restoreText($('restore-text').value);
 $('export').onclick = () => {
   const backup = JSON.stringify({ songs, sets }, null, 1);
-  if (window.Android) return Android.share(backup);
+  const name = `viola-cifra-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  if (window.Android) return Android.saveFile ? Android.saveFile(name, backup) : Android.share(backup);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([backup], { type: 'application/json' }));
-  a.download = 'minhas-cifras.json';
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+window.onSaved = ok => alert(ok ? 'Backup salvo.' : 'O backup não foi salvo.');
 
 // No app Android o download e a busca passam pelo lado nativo; no navegador o site bloqueia o download (CORS).
 let downloading = null;
@@ -594,8 +620,8 @@ function showSuggestion(items, name) {
   $('g-list').innerHTML = items.map((s, i) => `<label class="chk"><input type="checkbox" value="${i}" checked> <span>${esc(s.title)}<small>${esc(s.artist)} · ${s.level ? s.level + (s.estimated ? ' (estimativa)' : '') : 'nível a confirmar'}${s.why ? ' · ' + esc(s.why) : ''}</small></span></label>`).join('');
 }
 $('g-free').onclick = () => {
-  const f = filters(), items = B.suggest(f, songs);
-  $('g-status').textContent = items.length ? '' : 'Nada com esses filtros. Tente menos filtros ou use a IA.';
+  const f = filters(), items = B.suggest(f, songs, Math.random, B.inSets(f.genre, sets, songs));
+  $('g-status').textContent = items.length >= f.count ? '' : items.length ? `Só encontrei ${items.length} que ainda não estão nos seus repertórios. A IA traz mais.` : 'Nada novo com esses filtros. Tente menos filtros ou use a IA.';
   showSuggestion(items, [f.genre || f.artist || 'Sugestão', f.level].filter(Boolean).join(' - '));
 };
 // No APK o pedido sai pelo Android; no site, pelo navegador. Devolve { status, data }.
@@ -643,10 +669,12 @@ $('suggest').onsubmit = async e => {
   $('g-ai').disabled = true;
   $('g-status').textContent = 'A IA está montando o repertório…';
   try {
-    const r = await askAI(key, filters(), songs.filter(s => s.body && s.id !== 'demo'));
+    const f = filters(), used = B.inSets(f.genre, sets, songs);
+    const r = await askAI(key, { ...f, avoid: used }, songs.filter(s => s.body && s.id !== 'demo'));
     const out = B.aiParse(r.status, r.data);
-    showSuggestion(out.songs, out.name);
-    $('g-status').textContent = '';
+    const fresh = B.without(out.songs, used); // a IA pode ignorar o pedido: confere de novo
+    showSuggestion(fresh, out.name);
+    $('g-status').textContent = fresh.length < out.songs.length ? `Tirei ${out.songs.length - fresh.length} que já estavam nos seus repertórios.` : '';
   } catch (err) {
     // TypeError: o pedido nem chegou a ter resposta; mostra o motivo que o aparelho informou
     $('g-status').textContent = !(err instanceof TypeError) ? err.message
@@ -659,6 +687,7 @@ $('g-save').onclick = () => {
   const chosen = [...$('g-list').querySelectorAll('input:checked')].map(i => suggestion[i.value]);
   if (!chosen.length) return;
   const set = createSet($('g-name').value.trim() || 'Sugestão');
+  set.genre = set.genre || filters().genre;
   for (const s of chosen) {
     let song = (s.id && byId(s.id)) || songs.find(x => B.same(x, s));
     if (!song) songs.push((song = { id: newId(), title: s.title, artist: s.artist, genre: s.genre || filters().genre, body: '', shift: 0, capo: 0 }));

@@ -24,3 +24,10 @@ test('acompanha os acordes tocados, inclusive repetidos', () => {
     assert.strictEqual(at, i, 'parou em ' + at + ' esperando ' + i);
   });
 });
+
+test('linhas com rótulo ou observação também simplificam, sem trocar bemol por sustenido', () => {
+  assert.ok(M.isChordLine('Intro: C7M  G/B'));
+  assert.ok(M.isChordLine('G  D7  (riff)'));
+  assert.ok(!M.isChordLine('Ela disse: a vida é bela'));
+  assert.strictEqual(M.transposeLine('Intro: Bb7M  F/A', 0, false, E.simplify), 'Intro: Bb    F');
+});
