@@ -36,3 +36,9 @@ test('chave do Claude continua funcionando', () => {
   assert.strictEqual(B.aiParse(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: reply }] }).songs.length, 1);
   assert.throws(() => B.aiParse(200, { stop_reason: 'refusal', content: [] }), /concluiu/);
 });
+
+test('limpa a chave colada e recusa chave escondida', () => {
+  assert.strictEqual(B.cleanKey(' "AIza\u200babc_-123"\n'), 'AIzaabc_-123');
+  assert.throws(() => B.cleanKey('AIza••••••1234'), /copiar/);
+  assert.throws(() => B.cleanKey('AIza...1234'), /copiar/);
+});

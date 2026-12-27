@@ -600,7 +600,10 @@ $('g-free').onclick = () => {
 };
 $('suggest').onsubmit = async e => {
   e.preventDefault();
-  const key = $('ai-key').value.trim();
+  let key;
+  try { key = B.cleanKey($('ai-key').value); }
+  catch (err) { $('ai-key').closest('details').open = true; $('g-status').textContent = err.message; return; }
+  $('ai-key').value = key;
   if (!key) { $('ai-key').closest('details').open = true; $('g-status').textContent = 'Cole a sua chave em "Configurar a IA" ou use a sugestão grátis.'; return; }
   localStorage.setItem(AI_KEY, key);
   $('g-ai').disabled = true;
@@ -615,7 +618,10 @@ $('suggest').onsubmit = async e => {
     showSuggestion(out.songs, out.name);
     $('g-status').textContent = '';
   } catch (err) {
-    $('g-status').textContent = err instanceof TypeError ? 'Sem conexão com a IA.' : err.message;
+    // TypeError: o pedido nem chegou a ter resposta; mostra o motivo que o aparelho informou
+    $('g-status').textContent = !(err instanceof TypeError) ? err.message
+      : navigator.onLine === false ? 'Você está sem internet.'
+      : `Não consegui falar com a IA (${err.message}). Confira a internet e tente de novo.`;
   }
   $('g-ai').disabled = false;
 };

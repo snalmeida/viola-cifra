@@ -52,6 +52,12 @@
   /* ---------- IA com a chave da própria pessoa: Gemini (plano gratuito) ou Claude (pago) ---------- */
   const GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']; // o segundo entra se o primeiro falhar
   const isClaude = key => key.startsWith('sk-ant-');
+  // Tira o que costuma vir junto ao copiar (espaços, quebras, aspas, caracteres invisíveis).
+  function cleanKey(text) {
+    const key = String(text).replace(/[\s\u200B-\u200F\u2060\uFEFF"'`\u201C\u201D]/g, '');
+    if (/[^\x21-\x7E]|\.\.\./.test(key)) throw new Error('A chave colada está incompleta ou escondida (com ••• ou …). No site, use o botão de copiar ao lado da chave.');
+    return key;
+  }
   const INSTRUCTIONS = 'Você monta repertórios de violão para um app brasileiro. Sugira apenas músicas que existem, com título e artista como são conhecidos no Cifra Club. Não escreva letras nem cifras. O nível é a sua estimativa pela quantidade de acordes. O motivo tem no máximo uma frase curta, em português.';
   const SCHEMA = {
     type: 'object', additionalProperties: false, required: ['nome', 'musicas'],
@@ -137,6 +143,6 @@
     };
   }
 
-  const api = { LEVELS, GENRES, CATALOG, countChords, level, suggest, same, plain, isClaude, GEMINI_MODELS, aiRequest, aiParse };
+  const api = { LEVELS, GENRES, CATALOG, countChords, level, suggest, same, plain, isClaude, cleanKey, GEMINI_MODELS, aiRequest, aiParse };
   if (typeof module !== 'undefined') module.exports = api; else root.Biblioteca = api;
 })(this);
