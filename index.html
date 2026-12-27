@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14100d">
+<title>Viola Cifra</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><img src="icon.svg" alt="" width="36" height="36"><h1>Viola Cifra</h1></header>
+<main>
+  <section id="v-tom">
+    <div class="card now">
+      <div><small>Acorde</small><b id="chord">—</b><span id="chord-note"></span></div>
+      <div id="chord-dia"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <button id="mic" class="main">Ouvir ao vivo</button>
+        <button id="rec">Gravar música</button>
+        <label class="btn">Abrir áudio<input id="file" type="file" accept="audio/*"></label>
+      </div>
+      <p id="status" role="status">Toque o violão perto do celular ou abra uma gravação.</p>
+      <audio id="player" controls hidden></audio>
+    </div>
+    <div class="card" id="result" hidden>
+      <div class="row between"><h2 id="key"></h2><div class="row"><button id="t-down" aria-label="Meio tom abaixo">−½</button><button id="t-up" aria-label="Meio tom acima">+½</button></div></div>
+      <p class="note" id="capo"></p>
+      <div id="timeline" class="timeline"></div>
+      <h3>Acordes da música</h3>
+      <div id="used" class="diagrams"></div>
+      <button id="to-cifra" class="wide">Salvar como cifra</button>
+    </div>
+  </section>
+
+  <section id="v-cifras" hidden>
+    <div id="list-view">
+      <div class="row"><input id="q" type="search" placeholder="Buscar música ou artista" aria-label="Buscar"></div>
+      <div class="row"><button id="new" class="main">Nova cifra</button><label class="btn">Importar arquivo<input id="import" type="file" accept=".txt,.cifra,.json,.html,.htm,text/plain,text/html,application/json" multiple></label><button id="export">Fazer backup</button></div>
+      <div class="row"><select id="setlist" aria-label="Repertório"></select><button id="set-new">Novo repertório</button><button id="set-del" hidden>Apagar repertório</button></div>
+      <form id="search" class="row"><input id="search-q" type="search" placeholder="Buscar no Cifra Club" aria-label="Buscar no Cifra Club"><button>Buscar</button></form>
+      <div id="found" class="list"></div>
+      <form id="cc" class="card">
+        <label for="cc-url">Baixar do Cifra Club</label>
+        <div class="row"><input id="cc-url" type="url" inputmode="url" placeholder="Cole o link da música"><button id="cc-go">Baixar</button></div>
+        <p class="note" id="cc-status" role="status"></p>
+      </form>
+      <div id="songs" class="list"></div>
+    </div>
+    <form id="editor" class="card" hidden>
+      <input id="e-title" placeholder="Nome da música" aria-label="Nome da música" required>
+      <input id="e-artist" placeholder="Artista" aria-label="Artista">
+      <textarea id="e-body" aria-label="Cifra" spellcheck="false" placeholder="Cole ou digite a cifra, com os acordes na linha de cima da letra"></textarea>
+      <div class="row"><button class="main">Salvar</button><button type="button" id="cancel">Cancelar</button></div>
+    </form>
+    <div id="song-view" hidden>
+      <div class="row between"><button id="back">← Músicas</button><div class="row"><button id="edit">Editar</button><button id="del">Apagar</button></div></div>
+      <h2 id="s-title"></h2><p class="note" id="s-artist"></p>
+      <div class="row">
+        <span class="stepper">Tom <button id="s-down">−</button><b id="s-key"></b><button id="s-up">+</button></span>
+        <span class="stepper">Capo <button id="c-down">−</button><b id="s-capo"></b><button id="c-up">+</button></span>
+        <button id="auto-capo">Capo fácil</button>
+      </div>
+      <div class="row tools">
+        <button id="simple" aria-pressed="false">Simplificar</button>
+        <button id="follow" aria-pressed="false">Acompanhar pelo mic</button>
+        <button id="metro" aria-pressed="false">Metrônomo</button>
+        <input id="metro-bpm" type="number" min="40" max="220" value="80" aria-label="BPM">
+        <button id="stage">Modo palco</button>
+        <a id="youtube" class="btn" target="_blank" rel="noopener">YouTube</a>
+        <select id="add-set" aria-label="Adicionar ao repertório"></select>
+      </div>
+      <p class="note" id="s-status" role="status"></p>
+      <div class="row between" id="set-nav" hidden><button id="prev-song">‹ Anterior</button><span id="set-pos" class="note"></span><button id="next-song">Próxima ›</button></div>
+      <div id="s-chords" class="diagrams strip"></div>
+      <pre id="sheet"></pre>
+      <div class="dock row">
+        <button id="scroll" class="main">▶ Rolar</button>
+        <input id="speed" type="range" min="4" max="60" value="16" aria-label="Velocidade da rolagem">
+        <button id="train-song">Treinar</button>
+        <button id="stage-off">Sair do palco</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-treino" hidden>
+    <div class="card">
+      <input id="prog" aria-label="Sequência de acordes" value="G D Em C" autocapitalize="off">
+      <div class="row presets"><button data-p="G D Em C">Pop em G</button><button data-p="C Am F G">Baladas em C</button><button data-p="Am F C G">Menor</button><button data-p="E7 A7 E7 B7 A7 E7">Blues</button><button data-p="C7M Am7 Dm7 G7">Bossa</button></div>
+    </div>
+    <div class="card practice">
+      <div><small>Agora</small><b id="p-now"></b><div id="p-now-dia"></div></div>
+      <div class="next"><small>Depois</small><b id="p-next"></b><div id="p-next-dia"></div></div>
+      <div id="beats" class="beats"></div>
+    </div>
+    <div class="card">
+      <div class="row"><label>Batida <select id="pattern"></select></label><label>BPM <input id="bpm" type="number" min="40" max="200" value="80"></label></div>
+      <p class="note" id="arrows"></p>
+      <div class="row"><button id="p-play" class="main">▶ Começar</button><button id="p-step">Próximo acorde</button></div>
+    </div>
+  </section>
+
+  <section id="v-afinar" hidden>
+    <div class="card tuner">
+      <b id="note">—</b><span id="hz">Ligue o microfone e toque uma corda solta</span>
+      <div class="meter"><i id="needle"></i></div>
+      <p id="advice" role="status"></p>
+      <button id="tune" class="main">Ligar afinador</button>
+    </div>
+    <div class="card"><h3>Ouvir cada corda</h3><div id="strings" class="strings"></div></div>
+  </section>
+</main>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="tom">Tom</button>
+  <button role="tab" data-tab="cifras">Cifras</button>
+  <button role="tab" data-tab="treino">Treino</button>
+  <button role="tab" data-tab="afinar">Afinador</button>
+</nav>
+<script src="js/music.js"></script>
+<script src="js/dsp.js"></script>
+<script src="js/importar.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.violacifra'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.violacifra'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer)
+        versionName '1.0'
+    }
+    sourceSets { main { assets.srcDirs += "$buildDir/web" } }
+}
+
+// copia o app web (raiz do repositório) para dentro do APK
+tasks.register('copyWeb', Copy) {
+    from('../..') { include 'index.html', 'style.css', 'icon.svg', 'manifest.webmanifest', 'sw.js', 'js/**', 'icon-*.png' }
+    into "$buildDir/web"
+}
+preBuild.dependsOn 'copyWeb'
+
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
