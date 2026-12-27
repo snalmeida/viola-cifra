@@ -598,6 +598,40 @@ $('g-free').onclick = () => {
   $('g-status').textContent = items.length ? '' : 'Nada com esses filtros. Tente menos filtros ou use a IA.';
   showSuggestion(items, [f.genre || f.artist || 'Sugestão', f.level].filter(Boolean).join(' - '));
 };
+// No APK o pedido sai pelo Android; no site, pelo navegador. Devolve { status, data }.
+const posts = new Map();
+window.onPost = (id, status, text) => { const done = posts.get(id); posts.delete(id); if (done) done(status, text); };
+async function post({ url, options }) {
+  let status, text;
+  if (window.Android && Android.post) {
+    [status, text] = await new Promise(done => {
+      const id = newId();
+      posts.set(id, (s, t) => done([s, t]));
+      Android.post(id, url, JSON.stringify(options.headers), options.body);
+    });
+    if (!status) throw new TypeError(text);
+  } else {
+    const r = await fetch(url, options);
+    [status, text] = [r.status, await r.text()];
+  }
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { /* resposta que não é JSON */ }
+  return { status, data };
+}
+// Tenta o modelo principal e, se ele falhar por sobrecarga, cota ou conexão, o reserva.
+async function askAI(key, wanted, mine) {
+  const models = B.isClaude(key) ? [undefined] : B.GEMINI_MODELS;
+  for (let i = 0; ; i++) {
+    const last = i === models.length - 1;
+    try {
+      const r = await post(B.aiRequest(key, wanted, mine, models[i]));
+      if (last || ![404, 429, 500, 502, 503, 504].includes(r.status)) return r;
+    } catch (err) {
+      if (last || !(err instanceof TypeError)) throw err;
+    }
+    $('g-status').textContent = 'O primeiro modelo não respondeu. Tentando o reserva…';
+  }
+}
 $('suggest').onsubmit = async e => {
   e.preventDefault();
   let key;
@@ -609,12 +643,8 @@ $('suggest').onsubmit = async e => {
   $('g-ai').disabled = true;
   $('g-status').textContent = 'A IA está montando o repertório…';
   try {
-    const mine = songs.filter(s => s.body && s.id !== 'demo'), wanted = filters();
-    const send = model => { const req = B.aiRequest(key, wanted, mine, model); return fetch(req.url, req.options); };
-    let r = await send();
-    // modelo indisponível ou sem cota: tenta o menor
-    if (!B.isClaude(key) && [404, 429, 503].includes(r.status)) r = await send(B.GEMINI_MODELS[1]);
-    const out = B.aiParse(r.status, await r.json().catch(() => null));
+    const r = await askAI(key, filters(), songs.filter(s => s.body && s.id !== 'demo'));
+    const out = B.aiParse(r.status, r.data);
     showSuggestion(out.songs, out.name);
     $('g-status').textContent = '';
   } catch (err) {

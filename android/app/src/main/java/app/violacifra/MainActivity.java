@@ -22,8 +22,10 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Iterator;
 
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -147,7 +149,68 @@ public class MainActivity extends Activity {
         throw new Exception("redirecionamentos demais");
     }
 
+    // Pedido à IA feito pelo Android: sem as travas do navegador e com o motivo real quando falha.
+    private static String[] post(String address, String headers, String body) throws Exception {
+        URL url = new URL(address);
+        String host = url.getHost();
+        if (!"https".equals(url.getProtocol())
+                || !("generativelanguage.googleapis.com".equals(host) || "api.anthropic.com".equals(host))) {
+            throw new Exception("endereço não permitido");
+        }
+        HttpURLConnection c = (HttpURLConnection) url.openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(120000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        JSONObject h = new JSONObject(headers);
+        for (Iterator<String> names = h.keys(); names.hasNext(); ) {
+            String name = names.next();
+            c.setRequestProperty(name, h.getString(name));
+        }
+        try {
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body.getBytes("UTF-8"));
+            }
+            int status = c.getResponseCode();
+            InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+            return new String[]{String.valueOf(status), in == null ? "" : read(in)};
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static String read(InputStream in) throws Exception {
+        try (InputStream input = in) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = input.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > 4_000_000) throw new Exception("resposta grande demais");
+            }
+            return out.toString("UTF-8");
+        }
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public void post(String id, String address, String headers, String body) {
+            new Thread(() -> {
+                String status = "0";
+                String text;
+                try {
+                    String[] r = MainActivity.post(address, headers, body);
+                    status = r[0];
+                    text = r[1];
+                } catch (Exception e) {
+                    text = e.getClass().getSimpleName() + ": " + e.getMessage();
+                }
+                String js = "window.onPost(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(text) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
         @JavascriptInterface
         public void download(String address) {
             new Thread(() -> {
