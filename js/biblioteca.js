@@ -1,0 +1,111 @@
+// Níveis por quantidade de acordes, catálogo por ritmo e sugestão de repertório (com ou sem IA).
+(function (root) {
+  const M = typeof module !== 'undefined' ? require('./music.js') : root.Music;
+  const plain = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+  const LEVELS = ['Iniciante', 'Básico', 'Profissional'];
+  const countChords = body => new Set(M.chordsIn(body || '')).size;
+  // até 4 acordes: iniciante; até 8: básico; acima disso: profissional
+  function level(body) {
+    const n = countChords(body);
+    return n ? LEVELS[n <= 4 ? 0 : n <= 8 ? 1 : 2] : null;
+  }
+
+  // Só títulos, artistas e ano aproximado: a cifra é baixada quando a pessoa abre a música.
+  const RAW = {
+    'Samba': 'As Rosas Não Falam|Cartola|1976;O Mundo é um Moinho|Cartola|1976;Trem das Onze|Adoniran Barbosa|1964;Saudosa Maloca|Adoniran Barbosa|1955;O Sol Nascerá|Cartola|1974;Foi um Rio que Passou em Minha Vida|Paulinho da Viola|1970;Canta Canta, Minha Gente|Martinho da Vila|1974;Não Deixe o Samba Morrer|Alcione|1975;Deixa a Vida Me Levar|Zeca Pagodinho|2002',
+    'Pagode': 'Cheia de Manias|Raça Negra|1992;É Tarde Demais|Raça Negra|1995;Que Se Chama Amor|Só Pra Contrariar|1993;Depois do Prazer|Só Pra Contrariar|1997;Marrom Bombom|Os Morenos|1995;Temporal|Art Popular|1996;Deixa Acontecer|Grupo Revelação|2002;Tá Vendo Aquela Lua|Exaltasamba|2011',
+    'Sertanejo': 'Evidências|Chitãozinho & Xororó|1990;Fio de Cabelo|Chitãozinho & Xororó|1982;É o Amor|Zezé Di Camargo & Luciano|1991;Pense em Mim|Leandro & Leonardo|1990;Romaria|Renato Teixeira|1977;Tocando em Frente|Almir Sater|1990;Ai Se Eu Te Pego|Michel Teló|2011;Infiel|Marília Mendonça|2016',
+    'Rock': 'Tempo Perdido|Legião Urbana|1986;Pais e Filhos|Legião Urbana|1989;Exagerado|Cazuza|1985;Metamorfose Ambulante|Raul Seixas|1973;Maluco Beleza|Raul Seixas|1977;Epitáfio|Titãs|2001;Meu Erro|Os Paralamas do Sucesso|1984;Anna Júlia|Los Hermanos|1999;Primeiros Erros|Capital Inicial|2000',
+    'MPB': 'Anunciação|Alceu Valença|1983;Sozinho|Caetano Veloso|1998;O Leãozinho|Caetano Veloso|1977;Velha Infância|Tribalistas|2002;Como Nossos Pais|Elis Regina|1976;Oceano|Djavan|1989;Aquarela|Toquinho|1983;Travessia|Milton Nascimento|1967;Trem-Bala|Ana Vilela|2016',
+    'Forró': 'Asa Branca|Luiz Gonzaga|1947;O Xote das Meninas|Luiz Gonzaga|1953;Numa Sala de Reboco|Luiz Gonzaga|1964;Esperando na Janela|Gilberto Gil|2000;Xote dos Milagres|Falamansa|2000;Rindo à Toa|Falamansa|2000',
+    'Gospel': 'Faz um Milagre em Mim|Regis Danese|2008;Ressuscita-me|Aline Barros|2011;Raridade|Anderson Freire|2013;Ninguém Explica Deus|Preto no Branco|2015;Lugar Secreto|Gabriela Rocha|2018',
+    'Pop': 'Amor I Love You|Marisa Monte|2000;Só Hoje|Jota Quest|2002;Dois Rios|Skank|2003;Pra Você Guardei o Amor|Nando Reis|2009'
+  };
+  const GENRES = Object.keys(RAW);
+  const CATALOG = GENRES.flatMap(genre => RAW[genre].split(';').map(x => {
+    const [title, artist, year] = x.split('|');
+    return { title, artist, year: +year, genre };
+  }));
+  const ERAS = { 'ate1989': [0, 1989], '1990': [1990, 1999], '2000': [2000, 2009], '2010': [2010, 9999] };
+
+  const same = (a, b) => plain(a.title) === plain(b.title) && plain(a.artist) === plain(b.artist);
+
+  // Sugestão sem IA: junta músicas salvas e catálogo que atendam aos filtros.
+  // O nível só é conhecido de quem já tem a cifra; as outras ficam "a confirmar".
+  function suggest(filters, songs, random = Math.random) {
+    const { genre = '', artist = '', era = '', level: wanted = '', count = 10 } = filters;
+    const who = plain(artist), range = ERAS[era];
+    const pool = songs.map(s => {
+      const known = CATALOG.find(c => same(c, s));
+      return { id: s.id, title: s.title, artist: s.artist, genre: s.genre || (known && known.genre) || '', year: known && known.year, level: level(s.body) };
+    }).concat(CATALOG.filter(c => !songs.some(s => same(c, s))).map(c => ({ ...c, level: null })));
+    return pool
+      .filter(s => (!genre || s.genre === genre) && (!who || plain(s.artist).includes(who)) &&
+        (!range || (s.year >= range[0] && s.year <= range[1])) && (!wanted || !s.level || s.level === wanted))
+      .map(s => ({ s, rank: (wanted && s.level === wanted ? -2 : 0) + (s.id ? -1 : 0) + random() }))
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, count)
+      .map(x => x.s);
+  }
+
+  /* ---------- IA (Claude), com a chave da própria pessoa ---------- */
+  const SCHEMA = {
+    type: 'object', additionalProperties: false, required: ['nome', 'musicas'],
+    properties: {
+      nome: { type: 'string' },
+      musicas: { type: 'array', items: {
+        type: 'object', additionalProperties: false, required: ['titulo', 'artista', 'nivel', 'motivo'],
+        properties: { titulo: { type: 'string' }, artista: { type: 'string' }, nivel: { type: 'string', enum: LEVELS }, motivo: { type: 'string' } }
+      } }
+    }
+  };
+  function aiRequest(key, filters, songs) {
+    const lines = [
+      filters.genre && `Ritmo: ${filters.genre}`,
+      filters.artist && `Artista ou referência de gosto: ${filters.artist}`,
+      filters.era && `Época: ${{ ate1989: 'até 1989', 1990: 'anos 1990', 2000: 'anos 2000', 2010: 'de 2010 em diante' }[filters.era]}`,
+      filters.level && `Nível no violão: ${filters.level} (Iniciante: até 4 acordes; Básico: até 8; Profissional: cifra completa)`,
+      `Quantidade: ${filters.count} músicas`,
+      filters.wish && `Pedido: ${filters.wish}`,
+      songs.length && `Músicas que já tenho salvas, para entender meu gosto: ${songs.slice(0, 40).map(s => `${s.title} (${s.artist})`).join('; ')}`
+    ].filter(Boolean);
+    return {
+      url: 'https://api.anthropic.com/v1/messages',
+      options: {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-beta': 'server-side-fallback-2026-07-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-opus-5-6',
+          max_tokens: 16000,
+          fallbacks: 'default',
+          output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+          system: 'Você monta repertórios de violão para um app brasileiro. Sugira apenas músicas que existem, com título e artista como são conhecidos no Cifra Club. Não escreva letras nem cifras. O nível é a sua estimativa pela quantidade de acordes. O motivo tem no máximo uma frase curta, em português.',
+          messages: [{ role: 'user', content: lines.join('\n') }]
+        })
+      }
+    };
+  }
+  function aiParse(status, data) {
+    if (status === 401) throw new Error('A chave foi recusada. Confira e cole de novo.');
+    if (status === 429) throw new Error('Muitos pedidos ou sem crédito. Tente daqui a pouco.');
+    if (status !== 200) throw new Error((data && data.error && data.error.message) || `A IA respondeu com erro ${status}.`);
+    if (data.stop_reason !== 'end_turn') throw new Error('A IA não concluiu a resposta. Tente de novo.');
+    let out;
+    try { out = JSON.parse(data.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch (e) { out = null; }
+    if (!out || !Array.isArray(out.musicas)) throw new Error('Resposta da IA em formato inesperado. Tente de novo.');
+    return {
+      name: String(out.nome || 'Sugestão da IA'),
+      songs: out.musicas.filter(m => m && m.titulo && m.artista).map(m => ({ title: String(m.titulo), artist: String(m.artista), level: LEVELS.includes(m.nivel) ? m.nivel : null, why: String(m.motivo || ''), estimated: true }))
+    };
+  }
+
+  const api = { LEVELS, GENRES, CATALOG, countChords, level, suggest, same, plain, aiRequest, aiParse };
+  if (typeof module !== 'undefined') module.exports = api; else root.Biblioteca = api;
+})(this);

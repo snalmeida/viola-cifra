@@ -5,13 +5,15 @@ App para violonistas, em português. Funciona no navegador do celular e sem inte
 - **Tom:** reconhece o acorde ao vivo, ou analisa uma gravação e mostra o tom, a sequência, os desenhos no braço e a casa do capotraste.
 - **Cifras:** suas músicas (digitadas, coladas ou importadas de .txt), com transposição, capotraste, rolagem automática e backup.
 - **Na cifra:** repertórios, modo palco, simplificar acordes, metrônomo, link do YouTube e acompanhamento pelo microfone.
-- **Busca:** procura músicas no Cifra Club pelo nome.
+- **Busca:** por nome da música ou do cantor; a música abre para ver e só é guardada em "Salvar".
+- **Níveis:** iniciante (até 4 acordes), básico (até 8) e profissional.
+- **Sugestão de repertório:** por ritmo, cantor, época e nível. Grátis, a partir de um catálogo de títulos, ou com IA (Claude) usando a sua própria chave da API.
 - **Treino:** troca de acordes com batida e andamento.
 - **Afinador:** pelo microfone, com som de referência para cada corda.
 
 ## Cifra Club
 
-Cole o link de uma música para guardá-la no aparelho (só no APK; na web, importe a página salva em .html).
+No APK, busque ou cole o link de uma música para baixá-la. Na web, cole a cifra ou importe a página salva em .html.
 As cifras e letras pertencem aos seus autores e ao Cifra Club: use para estudo pessoal, não republique, e confira os termos do site.
 
 ## APK

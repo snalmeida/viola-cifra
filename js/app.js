@@ -48,7 +48,7 @@ function strum(name, up = false, when = 0, gain = 0.2) {
 }
 
 /* ---------- abas ---------- */
-const TABS = ['tom', 'cifras', 'treino', 'afinar'];
+const TABS = ['cifras', 'tom', 'treino', 'afinar'];
 function tab(name) {
   TABS.forEach(t => {
     $('v-' + t).hidden = t !== name;
@@ -218,17 +218,34 @@ function view(name) {
   if (name !== 'song-view') { stopMetro(); stage(false); }
   ['list-view', 'editor', 'song-view'].forEach(v => { $(v).hidden = v !== name; });
 }
+const B = Biblioteca;
+let pane = 'buscar', levelFilter = '';
+const saved = song => songs.includes(song);
+const byId = id => songs.find(s => s.id === id);
+function row(s, extra = '') {
+  const info = s.body ? `${B.level(s.body) || 'sem acordes'} · ${B.countChords(s.body)} acordes` : 'cifra ainda não baixada';
+  return `<div class="item"><button data-id="${esc(s.id)}">${esc(s.title)}<small>${esc(s.artist)} · ${info}</small></button>${extra}</div>`;
+}
 function list() {
   view('list-view');
+  document.querySelectorAll('[data-pane]').forEach(b => b.setAttribute('aria-selected', b.dataset.pane === pane));
+  ['buscar', 'musicas', 'reps', 'sugerir'].forEach(p => { $('p-' + p).hidden = p !== pane; });
   const q = plain($('q').value);
+  const found = songs.filter(s => plain(s.title + ' ' + s.artist).includes(q) && (!levelFilter || B.level(s.body) === levelFilter))
+    .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  $('songs').innerHTML = found.map(s => row(s)).join('') || '<p class="note">Nenhuma música aqui ainda.</p>';
+  document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === levelFilter));
   renderSets();
-  const set = currentSet();
-  const pool = set ? set.ids.map(id => songs.find(s => s.id === id)).filter(Boolean) : songs.slice().sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
-  const found = pool.filter(s => plain(s.title + ' ' + s.artist).includes(q));
-  $('songs').innerHTML = found.map(s => `<button data-id="${esc(s.id)}">${esc(s.title)}<small>${esc(s.artist)}</small></button>`).join('') || '<p class="note">Nenhuma cifra aqui ainda.</p>';
 }
+document.querySelector('.seg').onclick = e => { if (e.target.dataset.pane) { pane = e.target.dataset.pane; list(); } };
+$('levels').onclick = e => { if (e.target.dataset.level != null) { levelFilter = e.target.dataset.level; list(); } };
 $('q').oninput = list;
-$('songs').onclick = e => { const b = e.target.closest('[data-id]'); if (b) open(songs.find(s => s.id === b.dataset.id)); };
+$('songs').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { activeSet = ''; openById(b.dataset.id); } };
+function openById(id) {
+  const song = byId(id);
+  if (!song) return;
+  if (song.body) { open(song); scrollTo(0, 0); } else fetchPending(song);
+}
 
 function edit(song) {
   editing = song;
@@ -236,12 +253,13 @@ function edit(song) {
   view('editor');
 }
 $('new').onclick = () => edit({ title: '', artist: '', body: '' });
-$('cancel').onclick = () => (editing.id ? open(editing) : list());
+$('cancel').onclick = () => (editing.body ? open(editing) : list());
 $('editor').onsubmit = e => {
   e.preventDefault();
   const data = { title: $('e-title').value.trim() || 'Sem nome', artist: $('e-artist').value.trim(), body: $('e-body').value.replace(/\t/g, '    ') };
-  if (editing.id) Object.assign(editing, data);
-  else { editing = { id: newId(), shift: 0, capo: 0, ...data }; songs.push(editing); }
+  Object.assign(editing, data);
+  if (!editing.id) Object.assign(editing, { id: newId(), shift: 0, capo: 0 });
+  if (!saved(editing)) songs.push(editing);
   save(); open(editing);
 };
 
@@ -259,6 +277,8 @@ function open(song) {
   current = song;
   view('song-view');
   renderSongTools(song);
+  const n = B.countChords(song.body);
+  $('s-level').textContent = n ? `${B.level(song.body)} · ${n} acordes` : '';
   const { steps, flat, key } = playSteps(song);
   $('s-title').textContent = song.title; $('s-artist').textContent = song.artist;
   $('s-key').textContent = key ? M.keyName(key.k + song.shift, key.minor) : '—';
@@ -279,20 +299,22 @@ function open(song) {
 function change(field, delta) {
   if (field === 'capo') current.capo = Math.max(0, Math.min(9, current.capo + delta));
   else current.shift = ((current.shift + delta + 18) % 12) - 6;
-  save(); open(current);
+  persist(); open(current);
 }
+// música ainda não salva (vinda da busca) não é gravada ao mudar o tom
+function persist() { if (saved(current)) save(); }
 $('s-down').onclick = () => change('shift', -1);
 $('s-up').onclick = () => change('shift', 1);
 $('c-down').onclick = () => change('capo', -1);
 $('c-up').onclick = () => change('capo', 1);
 $('auto-capo').onclick = () => {
   current.capo = M.suggestCapo([...new Set(M.chordsIn(current.body).map(n => M.transpose(n, current.shift)))]);
-  save(); open(current);
+  persist(); open(current);
 };
 $('back').onclick = list;
 $('edit').onclick = () => edit(current);
-$('del').onclick = () => {
-  if (!confirm(`Apagar "${current.title}"?`)) return;
+$('del').onclick = async () => {
+  if (!(await ask(`Apagar "${current.title}"?`))) return;
   songs = songs.filter(s => s !== current);
   sets.forEach(x => (x.ids = x.ids.filter(id => id !== current.id)));
   save(); saveSets(); list();
@@ -318,7 +340,7 @@ $('import').onchange = async e => {
       for (const s of items) {
         if (typeof s.body !== 'string') throw new Error();
         const id = typeof s.id === 'string' ? s.id : newId();
-        const song = { id, title: String(s.title || 'Sem nome'), artist: String(s.artist || ''), body: s.body, shift: Number(s.shift) || 0, capo: Number(s.capo) || 0 };
+        const song = { id, title: String(s.title || 'Sem nome'), artist: String(s.artist || ''), genre: String(s.genre || ''), body: s.body, shift: Number(s.shift) || 0, capo: Number(s.capo) || 0 };
         const at = songs.findIndex(x => x.id === id);
         if (at >= 0) songs[at] = song; else songs.push(song);
         count++;
@@ -339,32 +361,103 @@ $('export').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-// No app Android o download é feito pelo lado nativo; no navegador o site bloqueia (CORS).
-let downloading = false;
+// No app Android o download e a busca passam pelo lado nativo; no navegador o site bloqueia o download (CORS).
+let downloading = null;
 window.onCifra = (ok, data) => {
-  downloading = false;
+  const job = downloading;
+  if (!job) return;
+  downloading = null;
   $('cc-go').disabled = false;
-  const song = ok ? Importar.parsePage(data) : null;
-  if (!song) { $('cc-status').textContent = ok ? 'Não achei a cifra nessa página.' : 'Não consegui baixar: ' + data; return; }
-  const saved = { id: newId(), shift: 0, capo: 0, ...song };
-  songs.push(saved);
-  save();
-  $('cc-url').value = ''; $('cc-status').textContent = '';
-  open(saved);
+  const page = ok ? Importar.parsePage(data) : null;
+  if (!page) return job.fail(ok ? 'não achei a cifra nessa página.' : String(data));
+  job.done(page);
 };
+function download(url, done, fail) {
+  if (!window.Android) return fail('o navegador não deixa baixar direto (use o APK).');
+  if (downloading) return fail('espere o download anterior terminar.');
+  downloading = { done, fail };
+  $('cc-go').disabled = true;
+  Android.download(url);
+}
+function failed(url, why) {
+  $('cc-box').open = true;
+  $('cc-url').value = url || '';
+  $('cc-status').innerHTML = `Não consegui baixar: ${esc(why)}` + (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Abrir a música no site</a> e depois colar a cifra aqui.` : '');
+  $('cc-box').scrollIntoView({ block: 'center' });
+}
+// Baixa e abre para ver; só entra na biblioteca quando a pessoa toca em "Salvar".
+function preview(url, hint = {}) {
+  $('cc-status').textContent = 'Baixando…';
+  download(url, page => {
+    $('cc-status').textContent = '';
+    const have = songs.find(s => s.body && B.same(s, page));
+    activeSet = '';
+    open(have || { id: newId(), shift: 0, capo: 0, genre: '', ...hint, ...page });
+    scrollTo(0, 0);
+  }, why => failed(url, why));
+}
 $('cc').onsubmit = e => {
   e.preventDefault();
   const url = Importar.songUrl($('cc-url').value);
-  if (downloading) return;
   if (!url) { $('cc-status').textContent = 'Cole o link de uma música, como cifraclub.com.br/artista/musica'; return; }
-  if (!window.Android) {
-    $('cc-status').innerHTML = `O navegador não deixa baixar direto. Use o APK, ou <a href="${esc(url)}" target="_blank" rel="noopener">abra a música</a>, salve a página e use "Importar arquivo".`;
+  preview(url);
+};
+
+async function searchSongs(query) {
+  try {
+    const r = await fetch(Extras.searchUrl(query));
+    return r.ok ? Extras.parseSearch(await r.text()) : null;
+  } catch (e) { return null; }
+}
+// música de um repertório sugerido: procura e baixa quando é aberta pela primeira vez
+async function fetchPending(song) {
+  pane = 'buscar'; list();
+  $('search-q').value = song.title;
+  $('search-status').textContent = `Procurando "${song.title}"…`;
+  const found = await searchSongs(`${song.title} ${song.artist}`);
+  const hit = found && (found.find(s => B.same(s, song)) || found.find(s => B.plain(s.title) === B.plain(song.title)));
+  if (!hit) {
+    showResults(found, `Escolha a versão de "${song.title}".`);
+    if (found && found.length) pending = song; else if (!found) failed('', 'a busca não respondeu.');
     return;
   }
-  downloading = true;
-  $('cc-go').disabled = true;
-  $('cc-status').textContent = 'Baixando…';
-  Android.download(url);
+  fill(song, hit.url);
+}
+let pending = null; // música sem cifra que está esperando a pessoa escolher a versão
+function fill(song, url) {
+  $('search-status').textContent = 'Baixando…';
+  download(url, page => {
+    $('search-status').textContent = '';
+    Object.assign(song, { body: page.body });
+    save(); open(song); scrollTo(0, 0);
+  }, why => { $('search-status').textContent = ''; failed(url, why); });
+}
+
+let searchId = 0;
+function showResults(found, message) {
+  pending = null;
+  const list = found || [];
+  $('search-status').textContent = !found ? 'A busca no Cifra Club não respondeu. Veja as suas músicas abaixo ou use o link.' : list.length ? message || '' : 'Nada encontrado.';
+  $('found').innerHTML = list.map(s => `<button data-url="${esc(s.url)}">${esc(s.title)}<small>${esc(s.artist)}</small></button>`).join('');
+}
+$('search').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('search-q').value.trim(), id = ++searchId;
+  if (!q) { showResults([]); $('search-status').textContent = ''; return; }
+  $('search-status').textContent = 'Buscando…';
+  const found = await searchSongs(q);
+  if (id !== searchId) return;
+  showResults(found);
+  // as que já estão no aparelho aparecem mesmo sem internet
+  const mine = songs.filter(s => B.plain(s.title + ' ' + s.artist).includes(B.plain(q)));
+  $('found').insertAdjacentHTML('afterbegin', mine.map(s => `<button data-mine="${esc(s.id)}">${esc(s.title)}<small>${esc(s.artist)} · salva</small></button>`).join(''));
+};
+$('found').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.mine) { activeSet = ''; openById(b.dataset.mine); }
+  else if (pending) fill(pending, b.dataset.url);
+  else preview(b.dataset.url);
 };
 
 let scrollTimer = null;
@@ -394,42 +487,144 @@ if (!Array.isArray(sets)) sets = [];
 function saveSets() { try { localStorage.setItem(KEY + '-sets', JSON.stringify(sets)); } catch (e) { alert('Sem espaço no aparelho para salvar.'); } }
 function currentSet() { return sets.find(x => x.name === activeSet); }
 const option = (value, text) => `<option value="${esc(value)}">${esc(text)}</option>`;
-function renderSets() {
-  $('setlist').innerHTML = option('', 'Todas as músicas') + sets.map(x => option(x.name, x.name)).join('');
-  $('setlist').value = activeSet;
-  $('set-del').hidden = !currentSet();
+// perguntas em tela própria (as caixas do sistema falham em alguns aparelhos)
+function ask(text) {
+  $('ask-text').textContent = text;
+  $('ask').returnValue = '';
+  $('ask').showModal();
+  return new Promise(done => $('ask').addEventListener('close', () => done($('ask').returnValue === 'ok'), { once: true }));
 }
-$('setlist').onchange = () => { activeSet = $('setlist').value; list(); };
-$('set-new').onclick = () => {
-  const name = (prompt('Nome do repertório') || '').trim();
+function createSet(name) {
+  let set = sets.find(x => x.name === name);
+  if (!set) sets.push((set = { name, ids: [] }));
+  return set;
+}
+function renderSets() {
+  const set = currentSet();
+  $('sets').innerHTML = sets.map(x => `<button data-set="${esc(x.name)}" aria-pressed="${x === set}">${esc(x.name)}<small>${x.ids.length} música(s)</small></button>`).join('') || '<p class="note">Nenhum repertório ainda.</p>';
+  $('set-open').hidden = !set;
+  if (!set) return;
+  $('set-title').textContent = set.name;
+  $('set-songs').innerHTML = set.ids.map(byId).filter(Boolean)
+    .map(s => row(s, `<button data-up="${esc(s.id)}" aria-label="Subir">↑</button><button data-out="${esc(s.id)}" aria-label="Tirar do repertório">✕</button>`)).join('') || '<p class="note">Vazio. Adicione uma música abaixo.</p>';
+  const out = songs.filter(s => !set.ids.includes(s.id));
+  $('set-add').innerHTML = option('', '+ Adicionar música salva…') + out.map(s => option(s.id, `${s.title} – ${s.artist}`)).join('');
+}
+$('set-form').onsubmit = e => {
+  e.preventDefault();
+  const name = $('set-name').value.trim();
   if (!name) return;
-  if (!sets.some(x => x.name === name)) { sets.push({ name, ids: [] }); saveSets(); }
-  activeSet = name; list();
+  createSet(name); activeSet = name; $('set-name').value = '';
+  saveSets(); list();
 };
-$('set-del').onclick = () => {
-  if (!confirm(`Apagar o repertório "${activeSet}"? As músicas continuam salvas.`)) return;
+$('sets').onclick = e => { const b = e.target.closest('[data-set]'); if (b) { activeSet = b.dataset.set; list(); } };
+$('set-songs').onclick = e => {
+  const b = e.target.closest('button'), set = currentSet();
+  if (!b || !set) return;
+  if (b.dataset.id) return openById(b.dataset.id);
+  if (b.dataset.out) set.ids = set.ids.filter(id => id !== b.dataset.out);
+  const at = set.ids.indexOf(b.dataset.up);
+  if (at > 0) [set.ids[at - 1], set.ids[at]] = [set.ids[at], set.ids[at - 1]];
+  saveSets(); list();
+};
+$('set-add').onchange = () => {
+  const set = currentSet();
+  if (set && $('set-add').value) { set.ids.push($('set-add').value); saveSets(); list(); }
+};
+$('set-del').onclick = async () => {
+  if (!(await ask(`Apagar o repertório "${activeSet}"? As músicas continuam salvas.`))) return;
   sets = sets.filter(x => x.name !== activeSet); activeSet = ''; saveSets(); list();
 };
-$('add-set').onchange = () => {
-  const set = sets.find(x => x.name === $('add-set').value);
-  if (set && !set.ids.includes(current.id)) { set.ids.push(current.id); saveSets(); $('s-status').textContent = `Adicionada a "${set.name}".`; }
-  $('add-set').value = '';
-};
 function neighbor(delta) {
-  const set = currentSet(), id = set && set.ids[set.ids.indexOf(current.id) + delta];
-  const song = songs.find(s => s.id === id);
-  if (song) { open(song); scrollTo(0, 0); }
+  const set = currentSet();
+  if (set) openById(set.ids[set.ids.indexOf(current.id) + delta]);
 }
 $('prev-song').onclick = () => neighbor(-1);
 $('next-song').onclick = () => neighbor(1);
 
+const genreOptions = first => option('', first) + B.GENRES.map(g => option(g, g)).join('');
+$('d-genre').innerHTML = genreOptions('Sem ritmo');
+$('g-genre').innerHTML = genreOptions('Qualquer');
+$('save').onclick = () => {
+  const known = B.CATALOG.find(c => B.same(c, current));
+  $('d-genre').value = current.genre || (known ? known.genre : '');
+  $('d-sets').innerHTML = sets.map(x => `<label class="chk"><input type="checkbox" value="${esc(x.name)}" ${x.ids.includes(current.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('');
+  $('d-new').value = '';
+  $('save-dialog').returnValue = '';
+  $('save-dialog').showModal();
+};
+$('save-dialog').addEventListener('close', () => {
+  if ($('save-dialog').returnValue !== 'ok') return;
+  current.genre = $('d-genre').value;
+  if (!saved(current)) songs.push(current);
+  const chosen = [...$('d-sets').querySelectorAll('input:checked')].map(i => i.value);
+  sets.forEach(x => {
+    if (!chosen.includes(x.name)) x.ids = x.ids.filter(id => id !== current.id);
+    else if (!x.ids.includes(current.id)) x.ids.push(current.id);
+  });
+  const name = $('d-new').value.trim();
+  if (name) { const set = createSet(name); if (!set.ids.includes(current.id)) set.ids.push(current.id); }
+  save(); saveSets(); open(current);
+  $('s-status').textContent = 'Música salva.';
+});
+
+/* ---------- sugestão de repertório ---------- */
+const AI_KEY = 'viola-ia-key'; // fica só neste aparelho e não entra no backup
+let suggestion = [];
+$('ai-key').value = localStorage.getItem(AI_KEY) || '';
+$('ai-key').onchange = () => localStorage.setItem(AI_KEY, $('ai-key').value.trim());
+$('ai-forget').onclick = () => { localStorage.removeItem(AI_KEY); $('ai-key').value = ''; $('g-status').textContent = 'Chave apagada.'; };
+const filters = () => ({ genre: $('g-genre').value, artist: $('g-artist').value.trim(), era: $('g-era').value, level: $('g-level').value, wish: $('g-wish').value.trim(), count: Math.max(3, Math.min(20, +$('g-count').value || 8)) });
+function showSuggestion(items, name) {
+  suggestion = items;
+  $('g-result').hidden = !items.length;
+  $('g-name').value = name;
+  $('g-list').innerHTML = items.map((s, i) => `<label class="chk"><input type="checkbox" value="${i}" checked> <span>${esc(s.title)}<small>${esc(s.artist)} · ${s.level ? s.level + (s.estimated ? ' (estimativa)' : '') : 'nível a confirmar'}${s.why ? ' · ' + esc(s.why) : ''}</small></span></label>`).join('');
+}
+$('g-free').onclick = () => {
+  const f = filters(), items = B.suggest(f, songs);
+  $('g-status').textContent = items.length ? '' : 'Nada com esses filtros. Tente menos filtros ou use a IA.';
+  showSuggestion(items, [f.genre || f.artist || 'Sugestão', f.level].filter(Boolean).join(' - '));
+};
+$('suggest').onsubmit = async e => {
+  e.preventDefault();
+  const key = $('ai-key').value.trim();
+  if (!key) { $('ai-key').closest('details').open = true; $('g-status').textContent = 'Cole a sua chave em "Configurar a IA" ou use a sugestão grátis.'; return; }
+  localStorage.setItem(AI_KEY, key);
+  $('g-ai').disabled = true;
+  $('g-status').textContent = 'A IA está montando o repertório…';
+  try {
+    const req = B.aiRequest(key, filters(), songs.filter(s => s.body && s.id !== 'demo'));
+    const r = await fetch(req.url, req.options);
+    const out = B.aiParse(r.status, await r.json().catch(() => null));
+    showSuggestion(out.songs, out.name);
+    $('g-status').textContent = '';
+  } catch (err) {
+    $('g-status').textContent = err instanceof TypeError ? 'Sem conexão com a IA.' : err.message;
+  }
+  $('g-ai').disabled = false;
+};
+$('g-save').onclick = () => {
+  const chosen = [...$('g-list').querySelectorAll('input:checked')].map(i => suggestion[i.value]);
+  if (!chosen.length) return;
+  const set = createSet($('g-name').value.trim() || 'Sugestão');
+  for (const s of chosen) {
+    let song = (s.id && byId(s.id)) || songs.find(x => B.same(x, s));
+    if (!song) songs.push((song = { id: newId(), title: s.title, artist: s.artist, genre: s.genre || filters().genre, body: '', shift: 0, capo: 0 }));
+    if (!set.ids.includes(song.id)) set.ids.push(song.id);
+  }
+  save(); saveSets();
+  activeSet = set.name; pane = 'reps';
+  $('g-result').hidden = true;
+  list(); scrollTo(0, 0);
+};
+
 /* ---------- ferramentas da música ---------- */
-let simple = false, metroTimer = null, wake = null, shown = null;
+let simple = false, metroTimer = null, wake = null;
 function renderSongTools(song) {
-  shown = song;
   $('s-status').textContent = '';
-  $('add-set').innerHTML = option('', '+ Repertório…') + sets.map(x => option(x.name, x.name)).join('');
-  $('add-set').hidden = !sets.length;
+  $('save').textContent = saved(song) ? 'Salvar em…' : 'Salvar';
+  $('del').hidden = !saved(song);
   const set = currentSet(), at = set ? set.ids.indexOf(song.id) : -1;
   $('set-nav').hidden = at < 0;
   if (at >= 0) $('set-pos').textContent = `${set.name}: ${at + 1} de ${set.ids.length}`;
@@ -492,27 +687,6 @@ async function stage(on) {
 }
 $('stage').onclick = () => stage(true);
 $('stage-off').onclick = () => stage(false);
-
-/* ---------- busca no Cifra Club ---------- */
-let searchId = 0;
-$('search').onsubmit = async e => {
-  e.preventDefault();
-  const q = $('search-q').value.trim(), id = ++searchId;
-  if (!q) { $('found').innerHTML = ''; return; }
-  $('found').innerHTML = '<p class="note">Buscando…</p>';
-  let found = null;
-  try { const r = await fetch(Extras.searchUrl(q)); if (r.ok) found = Extras.parseSearch(await r.text()); } catch (err) { /* sem rede */ }
-  if (id !== searchId) return;
-  if (!found || !found.length) { $('found').innerHTML = `<p class="note">${found ? 'Nada encontrado.' : 'A busca não respondeu. Cole o link abaixo.'}</p>`; return; }
-  $('found').innerHTML = found.map(s => `<button data-url="${esc(s.url)}">${esc(s.title)}<small>${esc(s.artist)}</small></button>`).join('');
-};
-$('found').onclick = e => {
-  const b = e.target.closest('[data-url]');
-  if (!b) return;
-  $('cc-url').value = b.dataset.url;
-  $('cc').requestSubmit();
-  $('cc').scrollIntoView({ block: 'center' });
-};
 
 /* ---------- aba Treino ---------- */
 // cada posição é uma colcheia: D = para baixo, U = para cima, - = pausa
@@ -580,5 +754,5 @@ $('tune').onclick = async () => {
 
 list();
 renderPractice();
-tab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'tom');
+tab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'cifras');
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');

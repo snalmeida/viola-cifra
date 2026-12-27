@@ -12,7 +12,7 @@
 <body>
 <header class="top"><img src="icon.svg" alt="" width="36" height="36"><h1>Viola Cifra</h1></header>
 <main>
-  <section id="v-tom">
+  <section id="v-tom" hidden>
     <div class="card now">
       <div><small>Acorde</small><b id="chord">—</b><span id="chord-note"></span></div>
       <div id="chord-dia"></div>
@@ -36,19 +36,64 @@
     </div>
   </section>
 
-  <section id="v-cifras" hidden>
+  <section id="v-cifras">
     <div id="list-view">
-      <div class="row"><input id="q" type="search" placeholder="Buscar música ou artista" aria-label="Buscar"></div>
-      <div class="row"><button id="new" class="main">Nova cifra</button><label class="btn">Importar arquivo<input id="import" type="file" accept=".txt,.cifra,.json,.html,.htm,text/plain,text/html,application/json" multiple></label><button id="export">Fazer backup</button></div>
-      <div class="row"><select id="setlist" aria-label="Repertório"></select><button id="set-new">Novo repertório</button><button id="set-del" hidden>Apagar repertório</button></div>
-      <form id="search" class="row"><input id="search-q" type="search" placeholder="Buscar no Cifra Club" aria-label="Buscar no Cifra Club"><button>Buscar</button></form>
-      <div id="found" class="list"></div>
-      <form id="cc" class="card">
-        <label for="cc-url">Baixar do Cifra Club</label>
-        <div class="row"><input id="cc-url" type="url" inputmode="url" placeholder="Cole o link da música"><button id="cc-go">Baixar</button></div>
-        <p class="note" id="cc-status" role="status"></p>
-      </form>
-      <div id="songs" class="list"></div>
+      <div class="seg" role="tablist">
+        <button data-pane="buscar">Buscar</button><button data-pane="musicas">Minhas</button><button data-pane="reps">Repertórios</button><button data-pane="sugerir">Sugerir</button>
+      </div>
+
+      <div id="p-buscar">
+        <form id="search" class="row"><input id="search-q" type="search" placeholder="Nome da música ou do cantor" aria-label="Nome da música ou do cantor"><button class="main">Buscar</button></form>
+        <p class="note" id="search-status" role="status"></p>
+        <div id="found" class="list"></div>
+        <details class="card" id="cc-box">
+          <summary>Tenho o link, um arquivo ou quero digitar</summary>
+          <form id="cc">
+            <div class="row"><input id="cc-url" type="url" inputmode="url" placeholder="Link do Cifra Club" aria-label="Link do Cifra Club"><button id="cc-go">Baixar</button></div>
+            <p class="note" id="cc-status" role="status"></p>
+          </form>
+          <div class="row"><button id="new">Colar ou digitar cifra</button><label class="btn">Importar arquivo<input id="import" type="file" accept=".txt,.cifra,.json,.html,.htm,text/plain,text/html,application/json" multiple></label></div>
+        </details>
+      </div>
+
+      <div id="p-musicas" hidden>
+        <div class="row"><input id="q" type="search" placeholder="Filtrar por música ou cantor" aria-label="Filtrar minhas músicas"></div>
+        <div class="row" id="levels"><button data-level="">Todas</button><button data-level="Iniciante">Iniciante</button><button data-level="Básico">Básico</button><button data-level="Profissional">Profissional</button></div>
+        <p class="note">Iniciante: até 4 acordes. Básico: até 8. Profissional: mais de 8.</p>
+        <div id="songs" class="list"></div>
+        <div class="row"><button id="export">Fazer backup</button></div>
+      </div>
+
+      <div id="p-reps" hidden>
+        <form id="set-form" class="row"><input id="set-name" placeholder="Nome do novo repertório" aria-label="Nome do novo repertório" required><button class="main">Criar</button></form>
+        <div id="sets" class="list"></div>
+        <div id="set-open" hidden>
+          <div class="row between"><h2 id="set-title"></h2><button id="set-del">Apagar repertório</button></div>
+          <div id="set-songs" class="list"></div>
+          <div class="row"><select id="set-add" aria-label="Adicionar música ao repertório"></select></div>
+        </div>
+      </div>
+
+      <div id="p-sugerir" hidden>
+        <form id="suggest" class="card">
+          <label>Ritmo <select id="g-genre"></select></label>
+          <label>Cantor ou banda <input id="g-artist" placeholder="Qualquer"></label>
+          <label>Época <select id="g-era"><option value="">Qualquer</option><option value="ate1989">Até 1989</option><option value="1990">Anos 1990</option><option value="2000">Anos 2000</option><option value="2010">2010 em diante</option></select></label>
+          <label>Nível <select id="g-level"><option value="">Qualquer</option><option>Iniciante</option><option>Básico</option><option>Profissional</option></select></label>
+          <label>Quantidade <input id="g-count" type="number" min="3" max="20" value="8"></label>
+          <label>Pedido para a IA (opcional) <input id="g-wish" placeholder="Ex.: músicas para um churrasco"></label>
+          <div class="row"><button id="g-ai" class="main">Sugerir com IA</button><button type="button" id="g-free">Sugerir sem IA (grátis)</button></div>
+          <details><summary>Configurar a IA</summary>
+            <p class="note">A sugestão com IA usa o Claude, com uma chave sua da <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Anthropic</a>. Cada pedido é cobrado na sua conta (em geral, poucos centavos de dólar). A chave fica só neste aparelho. São enviados os filtros e os títulos de até 40 músicas salvas.</p>
+            <div class="row"><input id="ai-key" type="password" autocomplete="off" placeholder="Chave da API" aria-label="Chave da API"><button type="button" id="ai-forget">Apagar chave</button></div>
+          </details>
+          <p class="note" id="g-status" role="status"></p>
+        </form>
+        <div id="g-result" hidden>
+          <div id="g-list" class="list"></div>
+          <div class="row"><input id="g-name" aria-label="Nome do repertório"><button id="g-save" class="main">Salvar repertório</button></div>
+        </div>
+      </div>
     </div>
     <form id="editor" class="card" hidden>
       <input id="e-title" placeholder="Nome da música" aria-label="Nome da música" required>
@@ -57,8 +102,8 @@
       <div class="row"><button class="main">Salvar</button><button type="button" id="cancel">Cancelar</button></div>
     </form>
     <div id="song-view" hidden>
-      <div class="row between"><button id="back">← Músicas</button><div class="row"><button id="edit">Editar</button><button id="del">Apagar</button></div></div>
-      <h2 id="s-title"></h2><p class="note" id="s-artist"></p>
+      <div class="row between"><button id="back">← Voltar</button><div class="row"><button id="save" class="main">Salvar</button><button id="edit">Editar</button><button id="del">Apagar</button></div></div>
+      <h2 id="s-title"></h2><p class="note" id="s-artist"></p><p class="note" id="s-level"></p>
       <div class="row">
         <span class="stepper">Tom <button id="s-down">−</button><b id="s-key"></b><button id="s-up">+</button></span>
         <span class="stepper">Capo <button id="c-down">−</button><b id="s-capo"></b><button id="c-up">+</button></span>
@@ -71,7 +116,6 @@
         <input id="metro-bpm" type="number" min="40" max="220" value="80" aria-label="BPM">
         <button id="stage">Modo palco</button>
         <a id="youtube" class="btn" target="_blank" rel="noopener">YouTube</a>
-        <select id="add-set" aria-label="Adicionar ao repertório"></select>
       </div>
       <p class="note" id="s-status" role="status"></p>
       <div class="row between" id="set-nav" hidden><button id="prev-song">‹ Anterior</button><span id="set-pos" class="note"></span><button id="next-song">Próxima ›</button></div>
@@ -113,9 +157,21 @@
     <div class="card"><h3>Ouvir cada corda</h3><div id="strings" class="strings"></div></div>
   </section>
 </main>
+<dialog id="save-dialog">
+  <form method="dialog" id="save-form">
+    <h3>Salvar música</h3>
+    <label>Ritmo <select id="d-genre"></select></label>
+    <div id="d-sets"></div>
+    <label>Novo repertório <input id="d-new" placeholder="Nome (opcional)"></label>
+    <div class="row"><button class="main" value="ok">Salvar</button><button value="cancel" formnovalidate>Cancelar</button></div>
+  </form>
+</dialog>
+<dialog id="ask">
+  <form method="dialog"><p id="ask-text"></p><div class="row"><button class="main" value="ok">Sim</button><button value="cancel">Cancelar</button></div></form>
+</dialog>
 <nav class="tabs" role="tablist">
-  <button role="tab" data-tab="tom">Tom</button>
   <button role="tab" data-tab="cifras">Cifras</button>
+  <button role="tab" data-tab="tom">Tom</button>
   <button role="tab" data-tab="treino">Treino</button>
   <button role="tab" data-tab="afinar">Afinador</button>
 </nav>
@@ -123,6 +179,7 @@
 <script src="js/dsp.js"></script>
 <script src="js/importar.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/biblioteca.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
