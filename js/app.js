@@ -406,7 +406,10 @@ $('cc').onsubmit = e => {
 async function searchSongs(query) {
   try {
     const r = await fetch(Extras.searchUrl(query));
-    return r.ok ? Extras.parseSearch(await r.text()) : null;
+    if (!r.ok) return null;
+    const text = await r.text(), songs = Extras.parseSearch(text);
+    songs.artists = Extras.parseArtists(text);
+    return songs;
   } catch (e) { return null; }
 }
 // música de um repertório sugerido: procura e baixa quando é aberta pela primeira vez
@@ -437,8 +440,9 @@ let searchId = 0;
 function showResults(found, message) {
   pending = null;
   const list = found || [];
-  $('search-status').textContent = !found ? 'A busca no Cifra Club não respondeu. Veja as suas músicas abaixo ou use o link.' : list.length ? message || '' : 'Nada encontrado.';
-  $('found').innerHTML = list.map(s => `<button data-url="${esc(s.url)}">${esc(s.title)}<small>${esc(s.artist)}</small></button>`).join('');
+  const artists = (found && found.artists || []).slice(0, 3);
+  $('search-status').textContent = !found ? 'A busca no Cifra Club não respondeu. Veja as suas músicas abaixo ou use o link.' : list.length || artists.length ? message || '' : 'Nada encontrado.';
+  $('found').innerHTML = artists.map(a => `<button data-artist="${esc(a.slug)}" data-name="${esc(a.name)}">🎤 ${esc(a.name)}<small>ver músicas</small></button>`).join('') + list.map(s => `<button data-url="${esc(s.url)}">${esc(s.title)}<small>${esc(s.artist)}</small></button>`).join('');
 }
 $('search').onsubmit = async e => {
   e.preventDefault();
@@ -452,10 +456,18 @@ $('search').onsubmit = async e => {
   const mine = songs.filter(s => B.plain(s.title + ' ' + s.artist).includes(B.plain(q)));
   $('found').insertAdjacentHTML('afterbegin', mine.map(s => `<button data-mine="${esc(s.id)}">${esc(s.title)}<small>${esc(s.artist)} · salva</small></button>`).join(''));
 };
+async function artistSongs(slug, name) {
+  const id = ++searchId;
+  $('search-status').textContent = 'Buscando…';
+  const found = await searchSongs(name);
+  if (id !== searchId) return;
+  showResults(found && found.filter(s => s.url.includes(`/${slug}/`)), `Músicas de ${name}`);
+}
 $('found').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.mine) { activeSet = ''; openById(b.dataset.mine); }
+  if (b.dataset.artist) artistSongs(b.dataset.artist, b.dataset.name);
+  else if (b.dataset.mine) { activeSet = ''; openById(b.dataset.mine); }
   else if (pending) fill(pending, b.dataset.url);
   else preview(b.dataset.url);
 };

@@ -2,14 +2,18 @@
 (function (root) {
   const M = typeof module !== 'undefined' ? require('./music.js') : root.Music;
 
-  const searchUrl = q => `https://solr.sscdn.co/cc/c7/?q=${encodeURIComponent(q)}&limit=15&start=0`;
+  const searchUrl = q => `https://solr.sscdn.co/cc/c7/?q=${encodeURIComponent(q)}&limit=100&start=0`;
+  const slug = /^[a-z0-9-]+$/i;
   // A resposta pode vir como JSON puro ou embrulhada numa chamada de função.
-  function parseSearch(text) {
-    let docs;
-    try { docs = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).response.docs; }
+  function searchDocs(text) {
+    try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).response.docs || []; }
     catch (e) { return []; }
-    const slug = /^[a-z0-9-]+$/i;
-    return (docs || []).filter(d => String(d.tipo) === '2' && slug.test(d.dns) && slug.test(d.url))
+  }
+  // tipo 1 = cantor ou banda; tipo 2 = música
+  const parseArtists = text => searchDocs(text).filter(d => String(d.tipo) === '1' && slug.test(d.dns))
+    .map(d => ({ name: String(d.art || d.txt || d.dns), slug: d.dns }));
+  function parseSearch(text) {
+    return searchDocs(text).filter(d => String(d.tipo) === '2' && slug.test(d.dns) && slug.test(d.url))
       .map(d => ({ title: String(d.txt || d.url), artist: String(d.art || d.dns), url: `https://www.cifraclub.com.br/${d.dns}/${d.url}/` }));
   }
 
@@ -49,6 +53,6 @@
     };
   }
 
-  const api = { searchUrl, parseSearch, simplify, follower };
+  const api = { searchUrl, parseSearch, parseArtists, simplify, follower };
   if (typeof module !== 'undefined') module.exports = api; else root.Extras = api;
 })(this);
