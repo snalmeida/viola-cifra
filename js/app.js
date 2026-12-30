@@ -630,8 +630,8 @@ function showSuggestion(items, name) {
   $('g-list').innerHTML = items.map((s, i) => `<label class="chk"><input type="checkbox" value="${i}" checked> <span>${esc(s.title)}<small>${esc(s.artist)} · ${s.level ? s.level + (s.estimated ? ' (estimativa)' : '') : 'nível a confirmar'}${s.why ? ' · ' + esc(s.why) : ''}</small></span></label>`).join('');
 }
 $('g-free').onclick = () => {
-  const f = filters(), items = B.suggest(f, songs, Math.random, B.inSets(f.genre, sets, songs));
-  $('g-status').textContent = items.length >= f.count ? '' : items.length ? `Só encontrei ${items.length} que ainda não estão nos seus repertórios. A IA traz mais.` : 'Nada novo com esses filtros. Tente menos filtros ou use a IA.';
+  const f = filters(), items = B.suggest(f, songs);
+  $('g-status').textContent = items.length ? '' : 'Nada com esses filtros. Tente menos filtros ou use a IA.';
   showSuggestion(items, [f.genre || f.artist || 'Sugestão', f.level].filter(Boolean).join(' - '));
 };
 // No APK o pedido sai pelo Android; no site, pelo navegador. Devolve { status, data }.
@@ -679,12 +679,10 @@ $('suggest').onsubmit = async e => {
   $('g-ai').disabled = true;
   $('g-status').textContent = 'A IA está montando o repertório…';
   try {
-    const f = filters(), used = B.inSets(f.genre, sets, songs);
-    const r = await askAI(key, { ...f, avoid: used }, songs.filter(s => s.body && s.id !== 'demo'));
+    const r = await askAI(key, filters(), songs.filter(s => s.body && s.id !== 'demo'));
     const out = B.aiParse(r.status, r.data);
-    const fresh = B.without(out.songs, used); // a IA pode ignorar o pedido: confere de novo
-    showSuggestion(fresh, out.name);
-    $('g-status').textContent = fresh.length < out.songs.length ? `Tirei ${out.songs.length - fresh.length} que já estavam nos seus repertórios.` : '';
+    showSuggestion(out.songs, out.name);
+    $('g-status').textContent = '';
   } catch (err) {
     // TypeError: o pedido nem chegou a ter resposta; mostra o motivo que o aparelho informou
     $('g-status').textContent = !(err instanceof TypeError) ? err.message
@@ -697,7 +695,6 @@ $('g-save').onclick = () => {
   const chosen = [...$('g-list').querySelectorAll('input:checked')].map(i => suggestion[i.value]);
   if (!chosen.length) return;
   const set = createSet($('g-name').value.trim() || 'Sugestão');
-  set.genre = set.genre || filters().genre;
   for (const s of chosen) {
     let song = (s.id && byId(s.id)) || songs.find(x => B.same(x, s));
     if (!song) songs.push((song = { id: newId(), title: s.title, artist: s.artist, genre: s.genre || filters().genre, body: '', shift: 0, capo: 0 }));
